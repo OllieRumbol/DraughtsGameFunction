@@ -1,0 +1,44 @@
+# Dependabot opens pull requests that keep the NuGet packages and the GitHub Actions
+# up to date (plan section 6). A person reviews and merges each one.
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directory: /
+    # A fixed time, so the week's pull requests are ready on Monday morning.
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+      timezone: Europe/London
+    # A compromised release is usually withdrawn within a week, so a version must be
+    # 7 days old before it is proposed. Security updates do not wait.
+    cooldown:
+      default-days: 7
+    groups:
+      # One pull request for the safe updates. Each major update gets its own.
+      minor-and-patch:
+        update-types: [minor, patch]
+      # One vulnerability often touches several packages, so the fixes come together.
+      security:
+        applies-to: security-updates
+        patterns: ["*"]
+    ignore:
+      # The major version of these packages follows the .NET version in Directory.Build.props.
+      # Move them by hand, together with the .NET version. Security updates still come.
+      - dependency-name: "Microsoft.Extensions.*"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    # The same time and waiting period as the NuGet packages.
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+      timezone: Europe/London
+    cooldown:
+      default-days: 7
+    groups:
+      # The workflow uses few actions, so all their updates share one pull request.
+      actions:
+        patterns: ["*"]
