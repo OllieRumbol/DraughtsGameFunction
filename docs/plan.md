@@ -3,7 +3,7 @@
 > **What this document is for:** It answers *how will we build it?* It turns the approved requirements in spec.md into a design, and it is agreed before any code is written.
 
 Status: Approved
-Last updated: 2026-11-06
+Last updated: 2026-12-18
 
 ---
 
@@ -365,6 +365,9 @@ The query above is for the Logs page of Application Insights. Through the Log An
 | Storage account key | The default connection string in app settings. It is not in the repository. The account holds only the deployment package and host data. Moving to identity-based access is a possible later improvement. |
 | Request size | 10 KB, checked while reading, not from the `Content-Length` header |
 | Vulnerable packages | NuGet Audit warnings are errors in CI |
+| Dependency updates | `.github/dependabot.yml`. Each Monday at 07:00 London time, Dependabot proposes updates to the NuGet packages and the GitHub Actions. A version must be 7 days old first. The owner reviews and merges each pull request. A merge deploys. |
+| Security updates | Dependabot proposes a fix for a vulnerable NuGet package without the 7-day wait, in one grouped pull request. The owner turns this on in the repository settings. |
+| Versions updated by hand | Major versions of `Microsoft.Extensions.*`. They follow the .NET version in `Directory.Build.props`, so they move together with it. |
 | Error messages | No exception text is sent to clients (section 4) |
 | Logs | No board or player data is logged |
 | Public repository | The Logic App's trigger URL contains a key. It is stored only in the action group. Do not paste it into this repository. |
@@ -543,7 +546,7 @@ One workflow, `.github/workflows/build-and-deploy.yml`, copied from PickTime, wi
 | Runner | `windows-latest` | `ubuntu-latest` | Matches Flex Consumption's Linux |
 | Solution | `.slnx` | `DraughtsGameFunction.sln` | Existing file |
 | Azure ids | `vars.` | `secrets.` | GitHub masks them in public logs (section 6) |
-| Sign-in and deploy actions | Major version tags | Commit hashes | This job holds a sign-in token, and a tag can move. The owner chose this on 2026-11-06. Update the hashes by hand. |
+| Sign-in and deploy actions | Major version tags | Commit hashes | This job holds a sign-in token, and a tag can move. The owner chose this on 2026-11-06. Dependabot proposes new hashes (section 6). |
 | After deploying | Nothing | A POST to the app must return `successful: true` | A deployment can succeed while the functions do not start. The owner chose this on 2026-11-06. |
 
 Unchanged from PickTime: build and test on every pull request, NuGet Audit warnings as errors, deploy only on a push to the branch, `azure/login` with OpenID Connect, `Azure/functions-action`, and no `environment:` on the deploy job. Microsoft's docs confirm that Flex Consumption uses package deployment through this action, and that `sku` is only needed with a publish profile. The `include-hidden-files` setting on the artifact stays, because the isolated worker needs `.azurefunctions`.

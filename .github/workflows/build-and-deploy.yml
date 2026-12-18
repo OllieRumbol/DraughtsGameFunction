@@ -83,7 +83,7 @@ jobs:
           path: ${{ env.PUBLISH_DIRECTORY }}
 
       # Secrets, so that GitHub masks the three ids in this public repository's logs (plan section 6).
-      # Pinned to a commit, because this job holds a sign-in token (plan section 8.4). Update by hand.
+      # Pinned to a commit, because this job holds a sign-in token (plan section 8.4). Dependabot updates it.
       - name: Sign in to Azure with OpenID Connect
         uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
