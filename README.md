@@ -16,7 +16,7 @@ Both endpoints take a `POST` with a JSON body. `Board` is 8 rows of 8 values, en
 | `/api/GetNextMove` | `{ "Difficulty": "hard", "Board": [...] }` | The computer's move, as player 2 |
 | `/api/GetPotentialMoves` | `{ "Board": [...], "TipFor": 1 }` | The squares that the `TipFor` player (1 or 2) can move to |
 
-`Difficulty` is `easy`, `normal` or `hard`, in any letter case. The web app still sends the older `Version` field (1, 2 or 3), which is used only when `Difficulty` is missing. It also sends `Depth` and `Player`, which have no effect. [Spec section 5](docs/spec.md#5-external-interfaces) has the full contract.
+`Difficulty` is `easy`, `normal` or `hard`, in any letter case. The API still accepts the older `Version` field (1, 2 or 3), which is used only when `Difficulty` is missing. [Spec section 5](docs/spec.md#5-external-interfaces) has the full contract.
 
 Both endpoints are anonymous. The live app accepts browser requests from the web app's origin only (CORS).
 
@@ -98,3 +98,7 @@ GitHub Actions runs the build and the tests on every pull request. A merge to `m
 * [docs/spec.md](docs/spec.md): what the API does, and why.
 * [docs/plan.md](docs/plan.md): how it is built.
 * [docs/tasks.md](docs/tasks.md): the work, step by step.
+
+## Licence
+
+The code is under the MIT licence, in [`LICENSE`](LICENSE).
