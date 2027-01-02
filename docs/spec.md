@@ -3,7 +3,7 @@
 > **What this document is for:** It answers *what are we building, and why?* It is agreed before any design or code, and it is the source of truth for requirements.
 
 Status: Approved
-Last updated: 2026-11-06
+Last updated: 2027-01-01
 
 ---
 
@@ -22,7 +22,7 @@ This work moves the API to a supported platform in the UK, adds automated build,
 
 ### 2.1 House rules
 
-The owner built the game in memory of their grandad, who died in 2020. The game uses the rules they played together. These rules are fixed. Do not change them to standard English draughts.
+The owner built the game in memory of their grandad, who died in 2020. The game uses the rules they played together. They are the default rules, and a request that names no rule option always gets them. A player can change two of them for a game, with the rule options in section 2.7. Do not change the defaults to standard English draughts.
 
 1. Captures are optional. A player may make a normal move when a capture is available.
 2. A multi-jump may stop after any jump. Most players continue, but they do not have to.
@@ -105,6 +105,23 @@ Checked in the Azure portal on 2026-11-02:
 * Azure resources cannot be moved between regions. A function app in a new region is a new app with a new name and a new URL. Source: [Relocate your function app to another Azure region](https://learn.microsoft.com/azure/azure-resource-manager/management/relocation/relocation-functions).
 * Pay-as-you-go subscriptions cannot have a hard spending limit. Budgets send alerts, but do not stop resources by themselves. Source: [Azure spending limit](https://learn.microsoft.com/azure/cost-management-billing/manage/spending-limit).
 
+### 2.7 Rule options
+
+The owner asked for two rule options on 2027-01-01. Each one is on or off, and one does not depend on the other. Both are off by default, which gives the house rules in section 2.1.
+
+| Option | Off (house rule) | On |
+| --- | --- | --- |
+| Men can take kings | A man can capture only men (section 2.1, item 4). | A man can capture men and kings. It still captures forward only. |
+| Must finish a chain | A capture chain may stop after any jump (section 2.1, item 2). | A piece that has made a jump must keep jumping until it has no further jump. |
+
+"Must finish a chain" is not forced taking:
+
+* The first capture stays optional (section 2.1, item 1).
+* A player who can take in more than one way may choose any of them, not only the one that captures the most pieces.
+* A man that becomes a king still ends its turn (section 2.1, item 5, and section 6.1.3, item 7).
+
+The options apply to both players.
+
 ---
 
 ## 3. Goals and non-goals
@@ -117,11 +134,13 @@ Checked in the Azure portal on 2026-11-02:
 4. **Correct moves.** Move generation follows the house rules in section 2.1, and every known defect in section 4.1 is fixed and covered by a regression test.
 5. **Steady response times.** The computer opponent responds within the limits in section 6.4, whatever the position.
 6. **Clearly different difficulty levels.** Each level is measurably stronger than the one below it, as section 6.4 sets out.
+7. **Rule options.** Each request can turn on either rule option in section 2.7. The computer and the tips then follow it. A request that sends no option gets the same result as before.
 
 ### Non-goals
 
 * Changes to the web app, other than the new API URL. The web app work is separate and later. It includes sending `Difficulty` in place of `Version` (section 6.1.1).
-* Changes to the rules in section 2.1.
+* Changes to the default rules in section 2.1.
+* Forced taking, where a player must capture when they can. "Must finish a chain" (section 2.7) does not add it.
 * The computer playing as player 1 through the API.
 * Game-over and draw detection in the API. The web app does this.
 * Accounts, saved games, game history or any other stored data.
@@ -243,6 +262,18 @@ Response, HTTP 200:
 * Both endpoints are anonymous. There is no key or sign-in.
 * The live app allows cross-origin requests from `https://ollierumbol.github.io` only. This was checked with a CORS preflight request on 2026-11-02.
 
+### 5.4 Rule options in a request
+
+Both endpoints accept the same two optional fields (section 6.1.6). The responses do not change.
+
+```json
+{ "Difficulty": "hard", "Board": BOARD, "MenCanTakeKings": true, "MustFinishChain": false }
+```
+
+```json
+{ "Board": BOARD, "TipFor": 1, "MenCanTakeKings": true, "MustFinishChain": false }
+```
+
 ---
 
 ## 6. Functional specification
@@ -271,7 +302,7 @@ Response, HTTP 200:
 
 7. `Difficulty` accepts the names `easy`, `normal` and `hard`, in any letter case. It does not accept numbers.
 8. While `Version` is accepted, it accepts the numbers 1, 2 and 3 only, with the meanings in section 2.3. Its value is used only when `Difficulty` is missing. If both are present, `Difficulty` is used. A `Version` that is not a number is rejected, even when `Difficulty` is present, because the body cannot be read.
-9. The GetPotentialMoves request does not change.
+9. The GetPotentialMoves request does not change in these stages. Both requests accept the rule options in section 6.1.6.
 
 #### 6.1.2 Request validation
 
@@ -286,12 +317,13 @@ A request is not valid when any of these is true. Each rule starts at the stage 
 | 5 | For GetPotentialMoves: `TipFor` is missing, or is not 1 or 2. | Stage 2 at the latest. It may start earlier, with the move-generation fixes. Until then, a missing `TipFor` returns an empty list, as it does today. |
 | 6 | For GetNextMove: neither `Difficulty` nor `Version` is present, or the one that is used has a value not allowed by section 6.1.1. The message lists the allowed values, for example `Difficulty must be one of: easy, normal, hard`. | Stage 2. In stage 1, an unknown `Version` is rejected as it is today (section 5.1). |
 | 7 | For GetNextMove with `Version` 2 or 3: `Depth` is missing or less than 1. | From the move-generation fixes until stage 2, when `Depth` is no longer read. Added on 2026-11-10, with the owner's approval: a search of depth 0 has no move to return (section 4.1, defect 2). |
+| 8 | `MenCanTakeKings` or `MustFinishChain` is present, and is not `true`, `false` or `null`. The message names the field, for example `MustFinishChain must be true or false`. | The release of the rule options |
 
 The API does not check where pieces stand. For example, a piece on a light square is not rejected.
 
 #### 6.1.3 Legal moves
 
-THE SYSTEM SHALL generate the legal moves for a player using the house rules in section 2.1:
+THE SYSTEM SHALL generate the legal moves for a player using the house rules in section 2.1. Section 6.1.6 says what changes when a rule option is on.
 
 1. Squares with value 5 or 6 are empty. A piece can move or land only on an empty dark square.
 2. A man moves one square diagonally forward. A king moves one square diagonally in any direction.
@@ -329,9 +361,20 @@ Items 1 and 2 apply from stage 1. Item 3 applies once defect 2 (section 4.1) is 
 8. THE SYSTEM SHALL never search past the time limit for the difficulty, whatever the position or the request.
 9. For testing, the search SHALL also be able to run to a fixed depth with no time limit and no randomness, so that the same position always gives the same move. It SHALL also be able to play as player 1, for the computer-against-computer games in section 6.4. Neither option is offered through the API.
 
+#### 6.1.6 Rule options
+
+1. GetNextMove and GetPotentialMoves SHALL accept two optional fields, `MenCanTakeKings` and `MustFinishChain`. Each is `true` or `false`.
+2. WHEN a field is missing or `null`, THE SYSTEM SHALL treat that option as off. So the web app that is live before this change keeps working.
+3. WHEN `MenCanTakeKings` is `true`, a man SHALL capture men and kings. This replaces "capture only men" in section 6.1.3, item 3. A man still moves and captures forward only.
+4. WHEN `MustFinishChain` is `true`, a capture SHALL be a legal move only when the piece has no further jump from its last square, or when a man has become a king there. This replaces section 6.1.3, item 4. Every complete chain is a legal move, whatever the number of pieces it captures.
+5. Normal moves stay legal when a capture is available, whatever the options (section 6.1.3, item 6).
+6. The options SHALL apply to both players, to every level, to every move the search looks at, and to the end-of-game check in the search.
+7. The tips SHALL be the squares where a legal move under the chosen options ends (section 6.1.4). With `MustFinishChain` on, a square where a chain cannot stop is not a tip.
+8. THE SYSTEM SHALL keep no record of the options between requests. Each request carries them.
+
 ### 6.2 Worked examples
 
-`BOARD` is the starting board in section 2.2. Examples 2, 6, 7 and 10 to 16 apply from stage 2 (section 6.1.1). Examples 3, 5 and 19 to 21 apply once defects 1, 2, 9 and 10 (section 4.1) are fixed. The others apply from stage 1.
+`BOARD` is the starting board in section 2.2. Examples 1 to 21 have both rule options off. Examples 2, 6, 7 and 10 to 16 apply from stage 2 (section 6.1.1). Examples 3, 5 and 19 to 21 apply once defects 1, 2, 9 and 10 (section 4.1) are fixed. The others apply from stage 1.
 
 | # | Input | Expected result | Notes |
 | --- | --- | --- | --- |
@@ -356,6 +399,23 @@ Items 1 and 2 apply from stage 1. Item 3 applies once defect 2 (section 4.1) is 
 | 19 | Player 2 king at (1,2), player 1 men at (2,3), (4,3), (4,1) and (2,1), every other dark square empty. Legal moves for player 2. | 9 moves: (0,1) and (0,3) with no captures; (3,4) capturing (2,3); (5,2) capturing (2,3), (4,3); (3,0) capturing (2,3), (4,3), (4,1); (3,0) capturing (2,1); (5,2) capturing (2,1), (4,1); (3,4) capturing (2,1), (4,1), (4,3); and (1,2) capturing all four | The chain may end where it began, and both directions give that one move. Worked out by a short script. |
 | 20 | Player 2 king at (7,4), player 1 men at (6,3), (4,1), (4,3), (2,1) and (2,3), every other dark square empty. Legal moves for player 2. | 9 moves, with no crash and no piece captured twice: (6,5) with no capture, then 8 capture moves. The longest is (5,2) capturing all five. | Today this crashes the process (section 4.1, defect 9). Worked out by a short script. |
 | 21 | GetPotentialMoves on the board in example 19, `TipFor: 2` | 5 squares: (0,1), (0,3), (3,0), (3,4), (5,2). Not (1,2). | Section 6.1.4, item 4 |
+
+The examples below cover the rule options (section 2.7). Every other dark square is empty. "Kings" means `MenCanTakeKings`, and "Finish" means `MustFinishChain`. An option that is not named is off. They were worked out on 2027-01-01 by a short script, which also gave the approved results for examples 3, 4 and 17 to 20.
+
+| # | Board and options | Expected result | Notes |
+| --- | --- | --- | --- |
+| 22 | The board in example 17. Legal moves for player 1, Kings on. | 2 moves: (5,0) with no capture, and (4,3) capturing (5,2) | A man takes a king |
+| 23 | The board in example 4. Legal moves for player 1, Finish on. | 2 moves: (5,0) with no capture, and (2,5) capturing (5,2) and (3,4). Not (4,3). | The normal move stays legal |
+| 24 | The board in example 4. GetPotentialMoves, `TipFor: 1`, Finish on. | 2 squares: (2,5) and (5,0) | Section 6.1.6, item 7 |
+| 25 | Player 1 man at (6,1), player 2 man at (5,2), player 2 king at (3,4). Legal moves for player 1, Finish on. | 2 moves: (5,0) with no capture, and (4,3) capturing (5,2) | The man cannot take the king, so its chain is complete |
+| 26 | The board in example 25, Kings and Finish on | 2 moves: (5,0) with no capture, and (2,5) capturing (5,2) and (3,4) | The two options together |
+| 27 | Player 1 man at (6,3), player 2 men at (5,2), (5,4) and (3,6). Legal moves for player 1, Finish on. | 2 moves: (4,1) capturing (5,2), and (2,7) capturing (5,4) and (3,6) | The player may choose the shorter chain |
+| 28 | Player 1 man at (2,5), player 2 men at (1,4) and (1,2). Legal moves for player 1, Finish on. | 2 moves: (1,6) with no capture, and (0,3) capturing (1,4) | The man becomes a king and stops, although a king could jump (1,2) |
+| 29 | The board in example 19. Legal moves for player 2, Finish on. | 3 moves: (0,1) and (0,3) with no captures, and (1,2) capturing all four | The loop must be finished |
+| 30 | The board in example 20. Legal moves for player 2, Finish on. | 2 moves: (6,5) with no capture, and (5,2) capturing all five | |
+| 31 | Player 2 man at (3,2), player 1 king at (4,1), player 1 men at (4,3) and (5,4). GetNextMove. | Kings off: HTTP 400, player 2 has no legal moves. Kings on: HTTP 200, (3,2) to (5,0) capturing (4,1). | The option can decide whether the game has ended |
+| 32 | GetNextMove with `MustFinishChain: "yes"` | HTTP 400, message names `MustFinishChain` | Section 6.1.2, rule 8 |
+| 33 | Examples 1 to 21, sent with both options `false` | The same results as with no options | Section 6.1.6, item 2 |
 
 ### 6.3 Outcomes
 
@@ -390,6 +450,7 @@ Items 1 and 2 apply from stage 1. Item 3 applies once defect 2 (section 4.1) is 
    * So that a game always ends, a game is also a draw after 50 moves in a row with no capture, or after 200 moves in total. A move is one player's turn, so 50 moves is 25 turns for each side. The owner confirmed this on 2026-11-13. This rule applies to these test games only, not to the API or the web app.
    * Each game starts with a few random opening moves, so the games are not all the same.
    * Each side moves first in half of the games.
+   * Both targets SHALL be met for each of the four combinations of the rule options in section 2.7: both off, each one on alone, and both on. The owner chose this on 2027-01-01.
 4. **Location.** Every Azure resource that has a region SHALL be in the UK South region. Budgets and the action group are global, because Azure offers no UK South option for them. They hold alert settings, not game data. The owner approved this on 2026-11-05.
 5. **Cost.**
    * Hosting SHALL stay within the Azure Functions free grant. The only expected charge is the storage account that Azure Functions needs, at about £0.10 a month. The owner approved this cost on 2026-11-02.
@@ -416,12 +477,14 @@ Items 1 and 2 apply from stage 1. Item 3 applies once defect 2 (section 4.1) is 
 7. A king capture chain that loops, or that ends on its starting square (section 6.1.3, items 5 and 8, and section 6.2, examples 19 and 20).
 8. Several requests at the same time. Requests share no state, so each one is independent. They share one instance (section 6.4, item 5), and each search still stops at its time limit.
 9. A move that leaves player 2's own pieces with no moves. The game goes on, and player 2 loses at its next turn unless player 1's move gives it a move. The search scores it that way (section 2.1, item 6).
+10. Only one of the two rule options is sent. The other is off (section 6.1.6, item 2).
+11. With `MustFinishChain` on, a king's chain that goes round in a loop. It always ends, because a piece cannot be captured twice (section 6.2, example 29).
 
 ---
 
 ## 7. Open questions
 
-None. All questions were resolved with the owner on 2026-11-02.
+None. All questions were resolved with the owner, the last one on 2027-01-01.
 
 ---
 
@@ -449,3 +512,10 @@ None. All questions were resolved with the owner on 2026-11-02.
 * The response-time limits in section 6.4, item 1 are met on the live app, by the check that item describes.
 * The strength targets in section 6.4, item 3 are met by an automated computer-against-computer run.
 * All hosting is within the cost limits in section 6.4, item 5.
+
+For the rule options (section 2.7):
+
+* The live API accepts both options on both endpoints, and examples 22 to 33 pass as automated tests.
+* The web app that was live before the change still plays a full game at each level against the new API.
+* The response-time limits in section 6.4, item 1 are met for each of the four combinations.
+* The strength targets in section 6.4, item 3 are met for each of the four combinations, before the release.
