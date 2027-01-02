@@ -3,7 +3,7 @@
 > **What this document is for:** It answers *how will we build it?* It turns the approved requirements in spec.md into a design, and it is agreed before any code is written.
 
 Status: Approved
-Last updated: 2026-12-18
+Last updated: 2027-01-02
 
 ---
 
@@ -41,6 +41,15 @@ Chosen: flat array. The owner's first principle is code that is easy to understa
 **How to move region**
 
 Chosen: build the new app side by side, then switch the web app's URL (spec section 2.6). The old app keeps serving the game until the switch, and rollback is putting the old URL back.
+
+### 1.2 Rule options
+
+The rule options (spec section 2.7) are a second, smaller piece of work on the finished app. It has two steps, and each is safe to ship alone, because a request without the new fields gets the same result as before.
+
+1. **Rules.** The move generator takes the options. The search, the tips and both endpoints pass them on.
+2. **Strength.** The self-play tool takes the options, and every combination meets the targets (spec section 6.4, item 3).
+
+Both steps go live before the web app that sends the fields is released. Step 1 changes no result for the live web app, so it can deploy before step 2 is finished.
 
 ---
 
@@ -88,6 +97,7 @@ Engine/IEvaluator.cs          MaterialEvaluator and PositionalEvaluator implemen
 Engine/GameTreeSearch.cs      Alpha-beta, iterative deepening, time limit, ties
 Engine/TranspositionTable.cs  Remembers scored positions
 Instance/ComputerPlayer.cs    Chooses the move for a difficulty
+Engine/RuleOptions.cs         The two rule options (section 1.2)
 ```
 
 Removed in step 2: `CheckMove`, `Tree`, `KingTree` and `TreeTake`.
@@ -153,18 +163,25 @@ The engine, from step 2:
 ```csharp
 public readonly record struct Move(int From, int To, ulong Captured);
 
+// The default value has both options off, which is the house rules (spec section 2.7).
+public readonly record struct RuleOptions(bool MenCanTakeKings, bool MustFinishChain);
+
 public static class MoveGenerator
 {
-    public static void Generate(int[] board, int player, List<Move> moves);
-    public static bool HasMove(int[] board, int player);
+    public static void Generate(int[] board, int player, RuleOptions rules, List<Move> moves);
+    public static bool HasMove(int[] board, int player, RuleOptions rules);
     public static void Apply(int[] board, Move move);
 }
 ```
 
-* `FindMove.FindAvailableMoves(long[,], long)` stays as the public entry point. It calls `MoveGenerator` and converts the result to `List<NextMove>`.
+* `RuleOptions` changes two places in `MoveGenerator`, and nothing else:
+  * `MenCanTakeKings`: `CanCapture` also lets a man take a king. `HasMove` uses the same check, so the end of the game follows the option.
+  * `MustFinishChain`: `AddCaptureChains` adds a landing square only when no further jump is possible from it. With the option off, it adds each landing square before it looks further, as today, so the generator order does not change.
+* `RuleOptions` is a required parameter everywhere, with no default value. So the compiler finds every caller, and none can use the house rules by mistake.
+* `FindMove.FindAvailableMoves(long[,], long, RuleOptions)` stays as the public entry point. It calls `MoveGenerator` and converts the result to `List<NextMove>`.
 * `Generate` treats the moving king's start square as empty during a chain, and returns each distinct move once (spec section 6.1.3, items 8 and 9).
 * `Apply` clears `From` before it writes `To`, so a move that ends where it began keeps the piece.
-* `PlayerTipsService` leaves out a move that ends where it began (spec section 6.1.4, item 4). This is its only change.
+* `PlayerTipsService` leaves out a move that ends where it began (spec section 6.1.4, item 4). `GetPotentialMoves(GetPlayerTips, RuleOptions)` passes the options to `FindAvailableMoves`.
 
 The search, from step 3:
 
@@ -177,7 +194,7 @@ public interface IEvaluator
 
 public sealed record SearchLimits(int? MaxDepth, TimeSpan? TimeLimit);
 
-public sealed class GameTreeSearch(IEvaluator evaluator, TimeProvider timeProvider, Random? tieBreaker)
+public sealed class GameTreeSearch(IEvaluator evaluator, RuleOptions rules, TimeProvider timeProvider, Random? tieBreaker)
 {
     // tieBreaker null: of the tied moves, the first in generator order, for the fixed-depth test mode (spec section 6.1.5, item 9).
     public SearchResult Search(int[] board, int player, SearchLimits limits);
@@ -190,7 +207,7 @@ public sealed record ComputerMove(NextMove Move, int CompletedDepth); // Complet
 public sealed class ComputerPlayer(IOptions<SearchOptions> options, TimeProvider timeProvider, Random random)
 {
     // Null when the player has no legal move. The function always passes player 2. Self-play passes either player.
-    public ComputerMove? GetNextMove(long[,] board, int player, Difficulty difficulty);
+    public ComputerMove? GetNextMove(long[,] board, int player, Difficulty difficulty, RuleOptions rules);
 }
 ```
 
@@ -201,6 +218,7 @@ In production, `Random` is `Random.Shared`, because requests run at the same tim
 There is no stored data. Requests carry the board.
 
 * `GetNextMove` in stage 1 is unchanged. In stage 2 it becomes `Difficulty? Difficulty`, `long? Version` and `long[,] Board`. `Depth` and `Player` are removed.
+* `GetNextMove` and `GetPlayerTips` each get `bool? MenCanTakeKings` and `bool? MustFinishChain`. A missing or `null` field is off (spec section 6.1.6, item 2). Each function turns the two fields into one `RuleOptions`.
 * `Difficulty` is a new enum in the models project: `Easy`, `Normal`, `Hard`.
 * Response models do not change.
 
@@ -227,6 +245,9 @@ Inside the engine, the board is `int[64]`, indexed by `row * 8 + column`, with t
 | Target framework | `net10.0` in every project, from one file | The owner's standard: one target framework, set in one place | Keeping netstandard2.0 for the libraries has no benefit now. |
 | Nullable | On for the host and tests, and for new engine files. Models and old service code follow as they are rewritten. | Keeps step 1 small | Fixing every warning in the urgent step |
 | API version naming | `Version` stays as a fallback until stage 3 | Spec section 6.1.1, item 5 | — |
+| Where the options live | One `RuleOptions` value, passed from the request to the move generator. The search gets it when it is created, so every position in one search, and its table, uses the same rules. | One value is easier to pass on than two booleans, which can be swapped by mistake. | Two boolean parameters. A static setting would be shared between requests (spec section 6.5, item 8). A second generator for each combination would repeat the rules four times. |
+| Reading the two fields | `bool?`, with the built-in JSON reader and two new lines in `MessagesByJsonPath` | Checked by probe on .NET 10: `"yes"`, `"true"`, `1`, `[]` and `{}` all give an error whose `Path` names the field, with an inner `InvalidOperationException`. So each gets its own message (spec section 6.1.2, rule 8). `null` and a missing field read as `null`. | A custom converter, which is not needed |
+| Hard's king value with "men can take kings" | Keep 200 to start. Change it for that option only if self-play misses a target. Then `PositionalEvaluator` takes the king value when it is created, and `ComputerPlayer` holds a second one for that option. | Nobody knows yet whether 200 is too high when a man can take a king. The self-play run measures it. A value that changes only with the option cannot weaken the house rules. | Choosing a new value now would be a guess. |
 
 No ADR is needed. These decisions stay inside this project, and the reasons are recorded above.
 
@@ -281,7 +302,7 @@ Measured again in T15 on 2026-11-10, on 48 positions from random games at plies 
 * The best move is used for ordering at any depth.
 
 **Quiescence.** At depth 0, for Hard only:
-* The score starts at `Evaluate`, because standing pat is legal when captures are optional.
+* The score starts at `Evaluate`, because standing pat is legal when captures are optional. This is also true with "must finish a chain" on: a whole chain is one move, and the player may still choose not to start it.
 * Search only capture moves from there, with no depth limit other than the ply cap. Quiescence results are not stored in the table.
 
 ---
@@ -297,6 +318,8 @@ Measured again in T15 on 2026-11-10, on 48 positions from random games at plies 
 | JSON error with path `$.Difficulty` | 400, `Difficulty must be one of: easy, normal, hard` |
 | JSON error with path `$.Version`, from stage 2 | 400, `Version must be 1, 2 or 3.`, even when `Difficulty` is valid (spec section 6.1.1, item 8) |
 | JSON error with path `$.TipFor`, from step 2 | 400, `TipFor must be 1 or 2.` |
+| JSON error with path `$.MenCanTakeKings` | 400, `MenCanTakeKings must be true or false` |
+| JSON error with path `$.MustFinishChain` | 400, `MustFinishChain must be true or false` |
 | JSON error at any other path | 400, `The request body is not valid JSON.` |
 | Unknown `Version`, stage 1 | 400, `No version in body of request`, as today (spec section 5.1) |
 | Neither `Difficulty` nor `Version`, stage 2 | 400, `Difficulty is missing. It must be one of: easy, normal, hard` |
@@ -423,6 +446,14 @@ The query above is for the Logs page of Application Insights. Through the Log An
 | 32 | `PositionalEvaluator`: one test for each feature in section 3.5, and the score for one player is the negative of the other's | 6.1.5 item 6 | A feature has no effect, or has the wrong sign |
 | 33 | A forced win stops the search before the time limit, with a fake clock that does not advance | 6.1.5 item 7 | Time wasted after a win is found |
 | 34 | The exporter's settings, read from the real registration, and no exporter without a connection string | 6.4 item 6 | Logs are dropped without warning |
+| 35 | Examples 22, 23 and 25 to 30 give exactly the listed moves and captures | 6.1.6 items 3 to 5, 6.2 #22, #23, #25–30 | An option has no effect, or changes the wrong rule |
+| 36 | Example 24, through the endpoint: the tips leave out a square where a chain cannot stop | 6.1.6 item 7, 6.2 #24 | The tips ignore the options |
+| 37 | Example 31: the same board returns 400 with the option off, and the capture of the king with it on | 6.1.6 items 3, 6, 6.2 #31 | The end-of-game check ignores the option |
+| 38 | Example 32, and the same wrong value in each field on each endpoint. `null`, a missing field and only one field are accepted. | 6.1.2 rule 8, 6.1.6 item 2, 6.5 #10, 6.2 #32 | Contract errors |
+| 39 | Example 33. Examples 1, 2, 5 to 15 and 21 are sent to the endpoints twice, with no option fields and with both `false`. The status and the body are the same. Both runs use the same seed and a fixed search depth, so a random choice cannot differ. Example 16 is sent with both `false`, and still gives at least 2 moves. Examples 3, 4 and 17 to 20 are lists of legal moves, so they run on the generator with both options off. | 6.1.6 item 2, 6.2 #33 | The live web app's results change |
+| 40 | Test 13 again for each combination of the options: the search agrees with plain minimax | 6.1.6 item 6 | Part of the search uses the house rules |
+| 41 | On positions from random games, for each combination: `HasMove` agrees with `Generate`; with "must finish a chain" on, every capture is also legal with it off, and none stops where the piece could still jump, except a man that has just become a king | 6.1.6 items 3, 4 | A rule fault that the examples miss |
+| 42 | One self-play game at small depth runs to an end, for each combination | 6.4 item 3 | A level plays by different rules from the game |
 
 ### 7.3 Checks on the live app
 
@@ -451,6 +482,17 @@ dotnet run --project DraughtsGameFunctionSelfPlay -c Release -- --games 200 --ti
 * Each game opens with 4 random moves.
 * The first thing to try if Hard falls short is a lower Normal depth (decided with the owner). After that, a small margin in Normal's choice.
 * **Result in T21, on 2026-11-13,** with the values in section 3.5 and `--time-scale 0.35`: Hard scored 192.5 of 200 against Normal (96.2%: 185 wins, 15 draws, no losses), and Normal scored 200 of 200 against Easy (100%). Both targets are met, so no value changed.
+
+**With the rule options.** The tool gets one new option, `--rules`, with the value `house` (the default), `kings`, `finish` or `both`. `LevelPlayer`, `Pairing` and `SelfPlayGame` take the same `RuleOptions`, so the players and the end of the game follow one set of rules:
+
+```bash
+dotnet run --project DraughtsGameFunctionSelfPlay -c Release -- --games 200 --time-scale 0.35 --rules kings
+```
+
+* All four combinations are run again with the new code, including `house`, because the move generator has changed.
+* Build once, then run two combinations at a time. That takes about 50 minutes, not 100. The owner's machine has 4 cores, and each run uses one.
+* Two runs at once can slow each other down. That mostly hurts Hard, which searches until its time is up, so a pass is still a pass. A miss counts only after the same combination has missed when run alone.
+* If a combination with "men can take kings" misses, lower Hard's king value for that option first (section 3.5), and run that combination again. If that does not work, use the two steps above for Hard, for that combination only.
 
 ---
 
@@ -576,6 +618,22 @@ The web app's code has been unchanged since its last release in March 2022 (the 
 5. Watch the new app's logs, and play a full game at each level on the live site.
 6. After a few days with no problems, ask the owner to confirm, then delete `DraughtsGameFunction20210321121511ResourceGroup` (spec section 9). Rollback until then: restore the old URL.
 
+### 8.6 Releasing the rule options
+
+No Azure resource, setting or cost changes. The two fields add about 50 bytes to a request.
+
+1. Merge the API change. The workflow deploys it, and its check after the deployment sends a request without the new fields, as the live web app does.
+2. Replay the requests in spec sections 5.1, 5.2 and 5.4 against the live API.
+3. Run the speed check in section 7.3, step 3, once for each combination. The limits are in spec section 6.4, item 1.
+   * Start from the script in this repository's pull request #36. Add the two fields to its requests.
+   * Its 6 positions have no kings. Add at least 3 positions with kings on both sides and a chain to take, so that the options change the work.
+   * Record the start and end time of each level in each combination, with a pause between them. The logs do not record the options, so the time is the only way to tell the runs apart.
+   * Do not record `CompletedDepth`. The limits do not need it, and it would need a temporary log line and two more deployments.
+4. Play one game at each level on the live site, which still sends no options.
+5. Only then can the web app that sends the fields be released.
+
+**Rollback.** After the web app is released, an older API would ignore the two fields and play by the house rules. The web app would then refuse some of its moves. So roll back the web app first, then the API.
+
 ---
 
 ## 9. Risks
@@ -594,3 +652,5 @@ The web app's code has been unchanged since its last release in March 2022 (the 
 | 10 | The transposition table returns a wrong score after a hash collision. | Low | 64-bit keys compared in full. The chosen move is still checked against the legal moves at the root. |
 | 11 | The local tests and the Linux runner differ. | Low | Tests run in CI on Linux, and locally on Windows. Project references use the existing casing. |
 | 12 | Defect 9 can crash the new app from its first deployment until the new generator goes live in step 2. An anonymous request can cause it, and so can the search in a rare position. | Low | The old app has the same defect today. Step 2 removes it. |
+| 13 | With "men can take kings" on, Hard values its kings too highly, and misses its target. | Medium | Self-play measures it before the web app is released (section 7.4). The first fix is ready (section 3.5). |
+| 14 | The web app's rules and the API's rules differ for one combination. | Low | Both use the same worked examples. A difference shows as a refused computer move, not as a wrong game. |
