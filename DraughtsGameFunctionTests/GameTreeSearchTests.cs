@@ -127,6 +127,28 @@ public class GameTreeSearchTests
         Assert.IsGreaterThan(20, compared, "Too few searches were compared to trust the result.");
     }
 
+    // Spec section 6.1.6, item 6: the end-of-game check in the search follows the options. Player 1's king can step to
+    // (4,1), and then player 2's man can only take that king. So the step wins at once with "men can take kings" off,
+    // and it does not win with the option on. Player 1 is then 4 points ahead: a king and 3 men against a man.
+    [TestMethod]
+    [DataRow(false, Win - 1, DisplayName = "Option off: the step wins")]
+    [DataRow(true, 4, DisplayName = "Option on: the man can take the king")]
+    public void Search_OpponentCanOnlyTakeKing_FollowsTheOption(bool menCanTakeKings, int expectedScore)
+    {
+        // Arrange
+        var board = Create(
+            (3, 2, Board.Player2Man),
+            (5, 0, Board.Player1King), (2, 1, Board.Player1Man), (4, 3, Board.Player1Man), (5, 4, Board.Player1Man));
+        var rules = new RuleOptions(menCanTakeKings, MustFinishChain: false);
+        var search = new GameTreeSearch(Evaluator, rules, TimeProvider.System, tieBreaker: null);
+
+        // Act
+        var result = search.Search(board, player: 1, new SearchLimits(MaxDepth: 1, TimeLimit: null));
+
+        // Assert
+        Assert.AreEqual(expectedScore, result.Score);
+    }
+
     // Test 19: a win in 1 is chosen over a win in 3. For player 2, the king's step to (4,1) wins in 3 and comes
     // before every win in 1 in generator order, so a search that ignored the distance would choose that step.
     [TestMethod]
