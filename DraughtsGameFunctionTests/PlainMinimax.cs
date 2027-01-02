@@ -14,17 +14,17 @@ internal static class PlainMinimax
     // Wider than any score.
     private const int FullWindow = GameTreeSearch.WinScore + 1;
 
-    public static (Move Move, int Score) BestMove(int[] board, int player, int depth, IEvaluator evaluator)
+    public static (Move Move, int Score) BestMove(int[] board, int player, int depth, IEvaluator evaluator, RuleOptions rules)
     {
         var moves = new List<Move>();
-        MoveGenerator.Generate(board, player, moves);
+        MoveGenerator.Generate(board, player, rules, moves);
 
         var bestMove = moves[0];
         var bestScore = int.MinValue;
 
         foreach (var move in moves)
         {
-            var score = ScoreOfMove(board, player, move, depth, evaluator);
+            var score = ScoreOfMove(board, player, move, depth, evaluator, rules);
             if (score > bestScore)
             {
                 bestScore = score;
@@ -36,17 +36,17 @@ internal static class PlainMinimax
     }
 
     /// <summary>The score for <paramref name="player"/> of playing <paramref name="move"/> at the root.</summary>
-    public static int ScoreOfMove(int[] board, int player, Move move, int depth, IEvaluator evaluator)
+    public static int ScoreOfMove(int[] board, int player, Move move, int depth, IEvaluator evaluator, RuleOptions rules)
     {
         var child = (int[])board.Clone();
         MoveGenerator.Apply(child, move);
 
-        return -Score(child, 3 - player, depth - 1, ply: 1, evaluator);
+        return -Score(child, 3 - player, depth - 1, ply: 1, evaluator, rules);
     }
 
-    private static int Score(int[] board, int player, int depth, int ply, IEvaluator evaluator)
+    private static int Score(int[] board, int player, int depth, int ply, IEvaluator evaluator, RuleOptions rules)
     {
-        if (EndOfGameScore(board, player, ply) is int endScore)
+        if (EndOfGameScore(board, player, ply, rules) is int endScore)
         {
             return endScore;
         }
@@ -54,12 +54,12 @@ internal static class PlainMinimax
         if (depth == 0)
         {
             return evaluator.UsesQuiescence
-                ? Quiescence(board, player, ply, -FullWindow, FullWindow, evaluator)
+                ? Quiescence(board, player, ply, -FullWindow, FullWindow, evaluator, rules)
                 : evaluator.Evaluate(board, player);
         }
 
         var moves = new List<Move>();
-        MoveGenerator.Generate(board, player, moves);
+        MoveGenerator.Generate(board, player, rules, moves);
 
         var best = int.MinValue;
         foreach (var move in moves)
@@ -67,7 +67,7 @@ internal static class PlainMinimax
             var child = (int[])board.Clone();
             MoveGenerator.Apply(child, move);
 
-            var score = -Score(child, 3 - player, depth - 1, ply + 1, evaluator);
+            var score = -Score(child, 3 - player, depth - 1, ply + 1, evaluator, rules);
             if (score > best)
             {
                 best = score;
@@ -80,7 +80,7 @@ internal static class PlainMinimax
     // Stand pat, or follow any capture, up to the ply cap. Following every capture with no pruning takes minutes at
     // depth 4, so this part uses alpha-beta. Started with a window wider than any score, alpha-beta returns exactly
     // the score that plain search would. Test 31 checks quiescence by hand.
-    private static int Quiescence(int[] board, int player, int ply, int alpha, int beta, IEvaluator evaluator)
+    private static int Quiescence(int[] board, int player, int ply, int alpha, int beta, IEvaluator evaluator, RuleOptions rules)
     {
         var best = evaluator.Evaluate(board, player);
         if (best >= beta || ply == GameTreeSearch.MaxPly)
@@ -91,7 +91,7 @@ internal static class PlainMinimax
         alpha = Math.Max(alpha, best);
 
         var moves = new List<Move>();
-        MoveGenerator.Generate(board, player, moves);
+        MoveGenerator.Generate(board, player, rules, moves);
 
         foreach (var move in moves)
         {
@@ -103,8 +103,8 @@ internal static class PlainMinimax
             var child = (int[])board.Clone();
             MoveGenerator.Apply(child, move);
 
-            var score = EndOfGameScore(child, 3 - player, ply + 1)
-                ?? Quiescence(child, 3 - player, ply + 1, -beta, -alpha, evaluator);
+            var score = EndOfGameScore(child, 3 - player, ply + 1, rules)
+                ?? Quiescence(child, 3 - player, ply + 1, -beta, -alpha, evaluator, rules);
 
             best = Math.Max(best, -score);
             alpha = Math.Max(alpha, -score);
@@ -119,9 +119,9 @@ internal static class PlainMinimax
 
     // The end-of-game score in plan section 3.7, item 1: a loss for the player to move when they have no legal move,
     // or null while they can move.
-    private static int? EndOfGameScore(int[] board, int player, int ply)
+    private static int? EndOfGameScore(int[] board, int player, int ply, RuleOptions rules)
     {
-        if (!MoveGenerator.HasMove(board, player))
+        if (!MoveGenerator.HasMove(board, player, rules))
         {
             return -GameTreeSearch.WinScore + ply;
         }

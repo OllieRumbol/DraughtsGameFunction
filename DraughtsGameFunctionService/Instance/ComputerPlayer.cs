@@ -26,7 +26,7 @@ public sealed class ComputerPlayer(IOptions<SearchOptions> options, TimeProvider
     /// The move for <paramref name="player"/>, or null when that player has no legal move. The function always passes
     /// player 2 (spec section 6.1.5, item 1). The self-play tool passes either player.
     /// </summary>
-    public ComputerMove? GetNextMove(long[,] board, int player, Difficulty difficulty)
+    public ComputerMove? GetNextMove(long[,] board, int player, Difficulty difficulty, RuleOptions rules)
     {
         ArgumentNullException.ThrowIfNull(board);
         if (board.GetLength(0) != Board.Size || board.GetLength(1) != Board.Size)
@@ -47,7 +47,7 @@ public sealed class ComputerPlayer(IOptions<SearchOptions> options, TimeProvider
         var engineBoard = Board.FromRows(board);
 
         // Spec section 6.1.5, item 3: the caller turns this into an error.
-        if (!MoveGenerator.HasMove(engineBoard, player))
+        if (!MoveGenerator.HasMove(engineBoard, player, rules))
         {
             return null;
         }
@@ -56,10 +56,10 @@ public sealed class ComputerPlayer(IOptions<SearchOptions> options, TimeProvider
 
         return difficulty switch
         {
-            Difficulty.Easy => new ComputerMove(FindMove.ToNextMove(ChooseEasyMove(engineBoard, player)), CompletedDepth: 0),
-            Difficulty.Normal => Search(engineBoard, player, NormalEvaluator, new SearchLimits(
+            Difficulty.Easy => new ComputerMove(FindMove.ToNextMove(ChooseEasyMove(engineBoard, player, rules)), CompletedDepth: 0),
+            Difficulty.Normal => Search(engineBoard, player, rules, NormalEvaluator, new SearchLimits(
                 settings.NormalMaxDepth, TimeSpan.FromMilliseconds(settings.NormalTimeLimitMs))),
-            Difficulty.Hard => Search(engineBoard, player, HardEvaluator, new SearchLimits(
+            Difficulty.Hard => Search(engineBoard, player, rules, HardEvaluator, new SearchLimits(
                 MaxDepth: null, TimeSpan.FromMilliseconds(settings.HardTimeLimitMs))),
             _ => throw new UnreachableException($"Difficulty {difficulty} has no search."),
         };
@@ -67,10 +67,10 @@ public sealed class ComputerPlayer(IOptions<SearchOptions> options, TimeProvider
 
     // Spec section 6.1.5, item 4, the old Easy service's rule: a random capture when there is one,
     // otherwise a random move.
-    private Move ChooseEasyMove(int[] board, int player)
+    private Move ChooseEasyMove(int[] board, int player, RuleOptions rules)
     {
         var moves = new List<Move>();
-        MoveGenerator.Generate(board, player, moves);
+        MoveGenerator.Generate(board, player, rules, moves);
 
         var captures = moves.Where(move => move.Captured != 0).ToList();
         var choices = captures.Count > 0 ? captures : moves;
@@ -80,9 +80,9 @@ public sealed class ComputerPlayer(IOptions<SearchOptions> options, TimeProvider
 
     // Plan section 3.5: a new search, with its own table, for each request. The random tie breaker chooses between
     // moves that share the top score (spec section 6.1.5, item 7).
-    private ComputerMove Search(int[] board, int player, IEvaluator evaluator, SearchLimits limits)
+    private ComputerMove Search(int[] board, int player, RuleOptions rules, IEvaluator evaluator, SearchLimits limits)
     {
-        var search = new GameTreeSearch(evaluator, timeProvider, random);
+        var search = new GameTreeSearch(evaluator, rules, timeProvider, random);
         var result = search.Search(board, player, limits);
 
         return new ComputerMove(FindMove.ToNextMove(result.Move), result.CompletedDepth);

@@ -1,6 +1,7 @@
 using DraughtsGameFunction.Json;
 using DraughtsGameFunctionModels.Controller;
 using DraughtsGameFunctionModels.Enums;
+using DraughtsGameFunctionService.Engine;
 using DraughtsGameFunctionService.Instance;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Azure.Functions.Worker;
@@ -45,8 +46,11 @@ public sealed class AutomatedPlayer(ComputerPlayer computerPlayer)
         // BoardError rejects a missing board, so the board is set here.
         var board = getNextMove.Board!;
 
+        // The request cannot choose the rule options yet, so both are off (spec section 6.1.6, item 2).
+        var rules = new RuleOptions(MenCanTakeKings: false, MustFinishChain: false);
+
         // Spec section 6.1.5, item 3 (defect 2).
-        var computerMove = computerPlayer.GetNextMove(board, ComputerPlayerNumber, difficulty.Value);
+        var computerMove = computerPlayer.GetNextMove(board, ComputerPlayerNumber, difficulty.Value, rules);
         if (computerMove is null)
         {
             return BadRequest(NoMoveMessage);

@@ -11,7 +11,7 @@ namespace DraughtsGameFunctionService.Helpers
         /// Every legal move for the player, from <see cref="MoveGenerator"/> (plan section 3.3).
         /// A player other than 1 or 2 has no moves, as before. Spec section 6.1.2, rule 5, makes that an error from T12.
         /// </summary>
-        public static List<NextMove> FindAvailableMoves(long[,] board, long player)
+        public static List<NextMove> FindAvailableMoves(long[,] board, long player, RuleOptions rules)
         {
             var results = new List<NextMove>();
             if (player is not (1 or 2))
@@ -20,7 +20,7 @@ namespace DraughtsGameFunctionService.Helpers
             }
 
             var moves = new List<Move>();
-            MoveGenerator.Generate(Board.FromRows(board), (int)player, moves);
+            MoveGenerator.Generate(Board.FromRows(board), (int)player, rules, moves);
 
             foreach (var move in moves)
             {

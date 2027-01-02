@@ -77,7 +77,7 @@ public class AutomatedPlayerTests
     public async Task Run_DifficultyNormal_ReturnsLegalPlayerTwoMoveFromRowTwoToRowThree()
     {
         var body = $$"""{ "Difficulty": "normal", "Board": {{TestHttp.StartingBoard}} }""";
-        var legalMoves = Generate(Board.FromRows(StartingRows()), player: 2).Select(Describe).ToList();
+        var legalMoves = Generate(Board.FromRows(StartingRows()), player: 2, HouseRules).Select(Describe).ToList();
 
         var response = await PostAsync(body);
 

@@ -299,25 +299,25 @@ public class SelfPlayTests
     {
         calls.Add(((int[])board.Clone(), player));
 
-        return Generate(board, player)[0];
+        return Generate(board, player, HouseRules)[0];
     };
 
     private static ChooseMove FixedDepth(IEvaluator evaluator, int depth)
     {
-        var search = new GameTreeSearch(evaluator, TimeProvider.System, tieBreaker: null);
+        var search = new GameTreeSearch(evaluator, HouseRules, TimeProvider.System, tieBreaker: null);
 
         return (board, player) => search.Search(board, player, new SearchLimits(depth, TimeLimit: null)).Move;
     }
 
     private static Move CaptureIfPossible(int[] board, int player)
     {
-        var moves = Generate(board, player);
+        var moves = Generate(board, player, HouseRules);
 
         return moves.FirstOrDefault(move => move.Captured != 0, moves[0]);
     }
 
     private static Move NeverCapture(int[] board, int player) =>
-        Generate(board, player).First(move => move.Captured == 0);
+        Generate(board, player, HouseRules).First(move => move.Captured == 0);
 
     private static ChooseMove Recording(ChooseMove inner, List<int> sides) => (board, player) =>
     {

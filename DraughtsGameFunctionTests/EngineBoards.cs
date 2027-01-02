@@ -10,6 +10,9 @@ namespace DraughtsGameFunctionTests;
 /// </summary>
 internal static class EngineBoards
 {
+    /// <summary>Both rule options off (spec section 2.7).</summary>
+    public static readonly RuleOptions HouseRules = new(MenCanTakeKings: false, MustFinishChain: false);
+
     /// <summary>A board with the given pieces. Every other dark square is empty and every light square is 0.</summary>
     public static int[] Create(params (int Row, int Column, int Value)[] pieces)
     {
@@ -53,19 +56,19 @@ internal static class EngineBoards
         return new Move(Board.Index(from.Row, from.Column), Board.Index(to.Row, to.Column), mask);
     }
 
-    public static List<Move> Generate(int[] board, int player)
+    public static List<Move> Generate(int[] board, int player, RuleOptions rules)
     {
         var moves = new List<Move>();
-        MoveGenerator.Generate(board, player, moves);
+        MoveGenerator.Generate(board, player, rules, moves);
 
         return moves;
     }
 
     /// <summary>
-    /// Positions from games of random legal moves from the starting board. A fixed seed gives the same positions on
-    /// every run.
+    /// Positions from games of random legal moves from the starting board, under the given rules. A fixed seed gives
+    /// the same positions on every run.
     /// </summary>
-    public static IEnumerable<int[]> PlayedPositions(int seed, int gameCount, int pliesBetweenPositions)
+    public static IEnumerable<int[]> PlayedPositions(int seed, int gameCount, int pliesBetweenPositions, RuleOptions rules)
     {
         var random = new Random(seed);
         var moves = new List<Move>();
@@ -82,7 +85,7 @@ internal static class EngineBoards
                     yield return (int[])board.Clone();
                 }
 
-                MoveGenerator.Generate(board, player, moves);
+                MoveGenerator.Generate(board, player, rules, moves);
                 if (moves.Count == 0)
                 {
                     break;

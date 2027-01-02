@@ -8,11 +8,16 @@ using static DraughtsGameFunctionTests.EngineBoards;
 namespace DraughtsGameFunctionTests;
 
 /// <summary>
-/// Plan section 7.2, tests 8 to 11. The positions are the worked examples in spec section 6.2.
+/// Plan section 7.2, tests 8 to 11, 35 and 41. The positions are the worked examples in spec section 6.2.
 /// </summary>
 [TestClass]
 public class MoveGeneratorTests
 {
+    // The names that spec section 6.2 uses for the options in its examples.
+    private static readonly RuleOptions Kings = new(MenCanTakeKings: true, MustFinishChain: false);
+    private static readonly RuleOptions Finish = new(MenCanTakeKings: false, MustFinishChain: true);
+    private static readonly RuleOptions KingsAndFinish = new(MenCanTakeKings: true, MustFinishChain: true);
+
     // Test 8, example 3: a king that can capture both down-right and up-right gets both (defect 1).
     [TestMethod]
     public void Generate_KingWithTwoCaptures_ReturnsBoth()
@@ -21,7 +26,7 @@ public class MoveGeneratorTests
         var board = Create((3, 2, Board.Player2King), (4, 3, Board.Player1Man), (2, 3, Board.Player1Man));
 
         // Act
-        var moves = Generate(board, player: 2);
+        var moves = Generate(board, player: 2, HouseRules);
 
         // Assert
         AssertMoves(moves,
@@ -39,7 +44,7 @@ public class MoveGeneratorTests
         var board = Create((6, 1, Board.Player1Man), (5, 2, Board.Player2Man), (3, 4, Board.Player2Man));
 
         // Act
-        var moves = Generate(board, player: 1);
+        var moves = Generate(board, player: 1, HouseRules);
 
         // Assert
         AssertMoves(moves,
@@ -56,7 +61,7 @@ public class MoveGeneratorTests
         var board = Create((6, 1, Board.Player1Man), (5, 2, Board.Player2King));
 
         // Act
-        var moves = Generate(board, player: 1);
+        var moves = Generate(board, player: 1, HouseRules);
 
         // Assert
         AssertMoves(moves, Move((6, 1), (5, 0)));
@@ -70,7 +75,7 @@ public class MoveGeneratorTests
         var board = Create((6, 1, Board.Player1King), (5, 2, Board.Player2King));
 
         // Act
-        var moves = Generate(board, player: 1);
+        var moves = Generate(board, player: 1, HouseRules);
 
         // Assert
         AssertMoves(moves,
@@ -90,7 +95,7 @@ public class MoveGeneratorTests
             (2, 3, Board.Player1Man), (4, 3, Board.Player1Man), (4, 1, Board.Player1Man), (2, 1, Board.Player1Man));
 
         // Act
-        var moves = Generate(board, player: 2);
+        var moves = Generate(board, player: 2, HouseRules);
 
         // Assert
         AssertMoves(moves,
@@ -115,7 +120,7 @@ public class MoveGeneratorTests
             (6, 3, Board.Player1Man), (4, 1, Board.Player1Man), (4, 3, Board.Player1Man), (2, 1, Board.Player1Man), (2, 3, Board.Player1Man));
 
         // Act
-        var moves = Generate(board, player: 2);
+        var moves = Generate(board, player: 2, HouseRules);
 
         // Assert
         AssertMoves(moves,
@@ -156,7 +161,7 @@ public class MoveGeneratorTests
         var board = Create((4, 3, Board.Player1Man), (5, 4, Board.Player2Man));
 
         // Act
-        var moves = Generate(board, player: 1);
+        var moves = Generate(board, player: 1, HouseRules);
 
         // Assert
         AssertMoves(moves,
@@ -174,8 +179,8 @@ public class MoveGeneratorTests
         var board = Board.FromRows(StartingRows());
 
         // Act and assert
-        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => Generate(board, player));
-        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => MoveGenerator.HasMove(board, player));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => Generate(board, player, HouseRules));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => MoveGenerator.HasMove(board, player, HouseRules));
     }
 
     // Test 10: a man that reaches the far row stops there, even when it could jump again as a king.
@@ -187,7 +192,7 @@ public class MoveGeneratorTests
         var board = Create((2, 5, Board.Player1Man), (1, 4, Board.Player2Man), (1, 2, Board.Player2Man));
 
         // Act
-        var moves = Generate(board, player: 1);
+        var moves = Generate(board, player: 1, HouseRules);
 
         // Assert
         AssertMoves(moves,
@@ -236,7 +241,7 @@ public class MoveGeneratorTests
             (5, 0, Board.Highlighted), (4, 3, Board.Highlighted), (2, 5, Board.Highlighted));
 
         // Act
-        var moves = Generate(board, player: 1);
+        var moves = Generate(board, player: 1, HouseRules);
 
         // Assert
         AssertMoves(moves,
@@ -253,7 +258,7 @@ public class MoveGeneratorTests
         var board = Create((7, 0, Board.Player1Man), (6, 1, Board.Highlighted));
 
         // Act
-        var hasMove = MoveGenerator.HasMove(board, player: 1);
+        var hasMove = MoveGenerator.HasMove(board, player: 1, HouseRules);
 
         // Assert
         Assert.IsTrue(hasMove);
@@ -266,8 +271,8 @@ public class MoveGeneratorTests
         var board = Board.FromRows(StartingRows());
 
         // Act
-        var player1HasMove = MoveGenerator.HasMove(board, player: 1);
-        var player2HasMove = MoveGenerator.HasMove(board, player: 2);
+        var player1HasMove = MoveGenerator.HasMove(board, player: 1, HouseRules);
+        var player2HasMove = MoveGenerator.HasMove(board, player: 2, HouseRules);
 
         // Assert
         Assert.IsTrue(player1HasMove);
@@ -282,7 +287,7 @@ public class MoveGeneratorTests
         var board = Create((7, 0, Board.Player1Man), (6, 1, Board.Player2King));
 
         // Act
-        var hasMove = MoveGenerator.HasMove(board, player: 1);
+        var hasMove = MoveGenerator.HasMove(board, player: 1, HouseRules);
 
         // Assert
         Assert.IsFalse(hasMove);
@@ -295,8 +300,8 @@ public class MoveGeneratorTests
         var board = Board.FromRows(StartingRows());
 
         // Act
-        var player1Moves = Generate(board, player: 1);
-        var player2Moves = Generate(board, player: 2);
+        var player1Moves = Generate(board, player: 1, HouseRules);
+        var player2Moves = Generate(board, player: 2, HouseRules);
 
         // Assert
         Assert.HasCount(7, player1Moves);
@@ -322,12 +327,219 @@ public class MoveGeneratorTests
         Assert.AreEqual(0, board[Board.Index(4, 1)]);
     }
 
-    // HasMove must agree with Generate, because the no-move error depends on it. Positions come from games of
-    // random legal moves with a fixed seed, so every run checks the same positions.
+    // Test 35, example 22: with the option on, a man can capture a king.
     [TestMethod]
-    public void HasMove_PositionsFromRandomGames_AgreesWithGenerate()
+    public void Generate_MenCanTakeKings_ManCapturesKing()
     {
         // Arrange
+        var board = Create((6, 1, Board.Player1Man), (5, 2, Board.Player2King));
+
+        // Act
+        var moves = Generate(board, player: 1, Kings);
+
+        // Assert
+        AssertMoves(moves,
+            Move((6, 1), (5, 0)),
+            Move((6, 1), (4, 3), (5, 2)));
+    }
+
+    // Test 35, example 23: a chain cannot stop after its first jump, and the normal move stays legal.
+    [TestMethod]
+    public void Generate_MustFinishChain_LeavesOutTheFirstStop()
+    {
+        // Arrange
+        var board = Create((6, 1, Board.Player1Man), (5, 2, Board.Player2Man), (3, 4, Board.Player2Man));
+
+        // Act
+        var moves = Generate(board, player: 1, Finish);
+
+        // Assert
+        AssertMoves(moves,
+            Move((6, 1), (5, 0)),
+            Move((6, 1), (2, 5), (5, 2), (3, 4)));
+    }
+
+    // Test 35, example 25: the man cannot take the king, so its chain is complete after one jump.
+    [TestMethod]
+    public void Generate_MustFinishChain_ManStopsBeforeKing()
+    {
+        // Arrange
+        var board = Create((6, 1, Board.Player1Man), (5, 2, Board.Player2Man), (3, 4, Board.Player2King));
+
+        // Act
+        var moves = Generate(board, player: 1, Finish);
+
+        // Assert
+        AssertMoves(moves,
+            Move((6, 1), (5, 0)),
+            Move((6, 1), (4, 3), (5, 2)));
+    }
+
+    // Test 35, example 26: with both options on, the chain in example 25 must go on and take the king.
+    [TestMethod]
+    public void Generate_BothOptions_ManMustTakeKingInChain()
+    {
+        // Arrange
+        var board = Create((6, 1, Board.Player1Man), (5, 2, Board.Player2Man), (3, 4, Board.Player2King));
+
+        // Act
+        var moves = Generate(board, player: 1, KingsAndFinish);
+
+        // Assert
+        AssertMoves(moves,
+            Move((6, 1), (5, 0)),
+            Move((6, 1), (2, 5), (5, 2), (3, 4)));
+    }
+
+    // Test 35, example 27: the player may choose the chain that captures fewer pieces.
+    [TestMethod]
+    public void Generate_MustFinishChain_KeepsTheShorterCompleteChain()
+    {
+        // Arrange
+        var board = Create(
+            (6, 3, Board.Player1Man),
+            (5, 2, Board.Player2Man), (5, 4, Board.Player2Man), (3, 6, Board.Player2Man));
+
+        // Act
+        var moves = Generate(board, player: 1, Finish);
+
+        // Assert
+        AssertMoves(moves,
+            Move((6, 3), (4, 1), (5, 2)),
+            Move((6, 3), (2, 7), (5, 4), (3, 6)));
+    }
+
+    // Test 35, example 28: a man that becomes a king stops, although a king could jump again from there.
+    [TestMethod]
+    public void Generate_MustFinishChain_ManThatBecomesKingStops()
+    {
+        // Arrange
+        var board = Create((2, 5, Board.Player1Man), (1, 4, Board.Player2Man), (1, 2, Board.Player2Man));
+
+        // Act
+        var moves = Generate(board, player: 1, Finish);
+
+        // Assert
+        AssertMoves(moves,
+            Move((2, 5), (1, 6)),
+            Move((2, 5), (0, 3), (1, 4)));
+    }
+
+    // Test 35, example 29: the loop back to the start square must be finished.
+    [TestMethod]
+    public void Generate_MustFinishChain_KingFinishesLoopToStart()
+    {
+        // Arrange
+        var board = Create(
+            (1, 2, Board.Player2King),
+            (2, 3, Board.Player1Man), (4, 3, Board.Player1Man), (4, 1, Board.Player1Man), (2, 1, Board.Player1Man));
+
+        // Act
+        var moves = Generate(board, player: 2, Finish);
+
+        // Assert
+        AssertMoves(moves,
+            Move((1, 2), (0, 1)),
+            Move((1, 2), (0, 3)),
+            Move((1, 2), (1, 2), (2, 3), (4, 3), (4, 1), (2, 1)));
+    }
+
+    // Test 35, example 30: the loop that does not pass the start square must be finished.
+    [TestMethod]
+    public void Generate_MustFinishChain_KingFinishesLoopAwayFromStart()
+    {
+        // Arrange
+        var board = Create(
+            (7, 4, Board.Player2King),
+            (6, 3, Board.Player1Man), (4, 1, Board.Player1Man), (4, 3, Board.Player1Man), (2, 1, Board.Player1Man), (2, 3, Board.Player1Man));
+
+        // Act
+        var moves = Generate(board, player: 2, Finish);
+
+        // Assert
+        AssertMoves(moves,
+            Move((7, 4), (6, 5)),
+            Move((7, 4), (5, 2), (6, 3), (4, 1), (4, 3), (2, 1), (2, 3)));
+    }
+
+    // Spec section 6.1.6, items 3 and 6: the option applies to both players, and to the end-of-game check. The man's
+    // only forward square holds a king.
+    [TestMethod]
+    [DataRow(1, 7, 0, Board.Player1Man, 6, 1, Board.Player2King, DisplayName = "Player 1")]
+    [DataRow(2, 0, 7, Board.Player2Man, 1, 6, Board.Player1King, DisplayName = "Player 2")]
+    public void HasMove_ManCanOnlyTakeKing_FollowsTheOption(
+        int player, int manRow, int manColumn, int man, int kingRow, int kingColumn, int king)
+    {
+        // Arrange
+        var board = Create((manRow, manColumn, man), (kingRow, kingColumn, king));
+
+        // Act
+        var withOptionOff = MoveGenerator.HasMove(board, player, HouseRules);
+        var withOptionOn = MoveGenerator.HasMove(board, player, Kings);
+
+        // Assert
+        Assert.IsFalse(withOptionOff);
+        Assert.IsTrue(withOptionOn);
+    }
+
+    // Test 41: with "must finish a chain" on, the legal moves are exactly the moves that are legal with it off, less
+    // each capture that stops where the piece could still jump. A man that has just become a king may stop there.
+    // So every complete chain is legal too (spec section 6.1.6, item 4).
+    [TestMethod]
+    [DataRow(false, DisplayName = "Must finish a chain")]
+    [DataRow(true, DisplayName = "Both options")]
+    public void Generate_MustFinishChainOnPositionsFromRandomGames_ReturnsOnlyCompleteChains(bool menCanTakeKings)
+    {
+        // Arrange
+        var stopAnywhere = new RuleOptions(menCanTakeKings, MustFinishChain: false);
+        var mustFinish = new RuleOptions(menCanTakeKings, MustFinishChain: true);
+        var unfinishedCount = 0;
+        var newKingCount = 0;
+
+        foreach (var board in PlayedPositions(seed: 20270102, gameCount: 300, pliesBetweenPositions: 1, mustFinish))
+        {
+            foreach (var player in new[] { 1, 2 })
+            {
+                var expected = new List<Move>();
+                foreach (var move in Generate(board, player, stopAnywhere))
+                {
+                    var canJumpAgain = move.Captured != 0 && CanJumpAfter(board, player, move, stopAnywhere);
+                    var becameKing = !Board.IsKing(board[move.From]) && Board.Row(move.To) == Board.FarRow(player);
+
+                    if (canJumpAgain && !becameKing)
+                    {
+                        unfinishedCount++;
+                        continue;
+                    }
+
+                    newKingCount += canJumpAgain ? 1 : 0;
+                    expected.Add(move);
+                }
+
+                // Act
+                var actual = Generate(board, player, mustFinish);
+
+                // Assert
+                AssertMoves(actual, [.. expected]);
+            }
+        }
+
+        Assert.IsGreaterThan(50, unfinishedCount, "Too few chains could go on to trust the result.");
+        Assert.IsGreaterThan(0, newKingCount, "No man became a king where a king could jump again.");
+    }
+
+    // HasMove must agree with Generate, because the no-move error depends on it. Positions come from games of
+    // random legal moves with a fixed seed, so every run checks the same positions.
+    // Test 41: the same for each combination of the rule options.
+    [TestMethod]
+    [DataRow(false, false, DisplayName = "House rules")]
+    [DataRow(true, false, DisplayName = "Men can take kings")]
+    [DataRow(false, true, DisplayName = "Must finish a chain")]
+    [DataRow(true, true, DisplayName = "Both options")]
+    public void HasMove_PositionsFromRandomGames_AgreesWithGenerate(bool menCanTakeKings, bool mustFinishChain)
+    {
+        // Arrange
+        var rules = new RuleOptions(menCanTakeKings, mustFinishChain);
         var random = new Random(20261109);
         var moves = new List<Move>();
         var checkedCount = 0;
@@ -342,8 +554,8 @@ public class MoveGeneratorTests
                 foreach (var side in new[] { 3 - player, player })
                 {
                     // Act
-                    MoveGenerator.Generate(board, side, moves);
-                    var hasMove = MoveGenerator.HasMove(board, side);
+                    MoveGenerator.Generate(board, side, rules, moves);
+                    var hasMove = MoveGenerator.HasMove(board, side, rules);
 
                     // Assert
                     Assert.AreEqual(moves.Count > 0, hasMove, $"Player {side}, board {string.Concat(board)}");
@@ -362,6 +574,16 @@ public class MoveGeneratorTests
         }
 
         Assert.IsGreaterThan(5000, checkedCount);
+    }
+
+    // Plays the capture, and looks for another capture by the same piece. The captured pieces are then off the board,
+    // which cannot add a jump: a jump moves two rows, so a chain never lands on a square that it captured.
+    private static bool CanJumpAfter(int[] board, int player, Move move, RuleOptions rules)
+    {
+        var after = (int[])board.Clone();
+        MoveGenerator.Apply(after, move);
+
+        return Generate(after, player, rules).Any(next => next.From == move.To && next.Captured != 0);
     }
 
     private static void AssertMoves(List<Move> actual, params Move[] expected)

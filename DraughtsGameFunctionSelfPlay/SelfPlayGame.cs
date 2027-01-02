@@ -17,6 +17,9 @@ public static class SelfPlayGame
     /// <summary>Spec section 6.4, item 3: a draw after this many moves in all.</summary>
     public const int MovesForDraw = 200;
 
+    /// <summary>The games use the house rules: both rule options are off (spec section 2.7).</summary>
+    public static readonly RuleOptions Rules = new(MenCanTakeKings: false, MustFinishChain: false);
+
     /// <summary>
     /// Plays one game from <paramref name="startBoard"/>. Player 1 moves first. The first
     /// <paramref name="openingMoves"/> moves are chosen at random with <paramref name="random"/>, and then each
@@ -37,14 +40,14 @@ public static class SelfPlayGame
         var player = 1;
         var movesWithoutCapture = 0;
 
-        if (!MoveGenerator.HasMove(board, player))
+        if (!MoveGenerator.HasMove(board, player, Rules))
         {
             throw new ArgumentException("Player 1 has no legal move on the start board.", nameof(startBoard));
         }
 
         for (var moveNumber = 1; ; moveNumber++)
         {
-            MoveGenerator.Generate(board, player, legalMoves);
+            MoveGenerator.Generate(board, player, Rules, legalMoves);
 
             var move = moveNumber <= openingMoves
                 ? legalMoves[random.Next(legalMoves.Count)]
@@ -75,7 +78,7 @@ public static class SelfPlayGame
     private static GameResult? ResultAfterMove(
         int[] board, int nextPlayer, int moveNumber, int movesWithoutCapture, int movesForDraw)
     {
-        if (!MoveGenerator.HasMove(board, nextPlayer))
+        if (!MoveGenerator.HasMove(board, nextPlayer, Rules))
         {
             var outcome = nextPlayer == 1 ? GameOutcome.Player2Wins : GameOutcome.Player1Wins;
 

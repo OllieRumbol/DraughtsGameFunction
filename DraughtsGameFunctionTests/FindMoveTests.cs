@@ -28,7 +28,7 @@ namespace DraughtsGameFunctionTests
             Int64 player = 1;
 
             //Act
-            List<NextMove> moves = FindMove.FindAvailableMoves(board, player);
+            List<NextMove> moves = FindMove.FindAvailableMoves(board, player, EngineBoards.HouseRules);
 
             //Assert
             Assert.AreEqual(7, moves.Count);
@@ -52,7 +52,7 @@ namespace DraughtsGameFunctionTests
             Int64 player = 1;
 
             //Act
-            List<NextMove> moves = FindMove.FindAvailableMoves(board, player);
+            List<NextMove> moves = FindMove.FindAvailableMoves(board, player, EngineBoards.HouseRules);
 
             //Assert
             Assert.AreEqual(2, moves.Count( m => m.Takes.Count > 0));
@@ -76,7 +76,7 @@ namespace DraughtsGameFunctionTests
             Int64 player = 1;
 
             //Act
-            List<NextMove> moves = FindMove.FindAvailableMoves(board, player);
+            List<NextMove> moves = FindMove.FindAvailableMoves(board, player, EngineBoards.HouseRules);
 
             //Assert
             Assert.AreEqual(2, moves.Count);
@@ -100,7 +100,7 @@ namespace DraughtsGameFunctionTests
             Int64 player = 1;
 
             //Act
-            List<NextMove> moves = FindMove.FindAvailableMoves(board, player);
+            List<NextMove> moves = FindMove.FindAvailableMoves(board, player, EngineBoards.HouseRules);
 
             //Assert
             Assert.AreEqual(4, moves.Count);
@@ -124,7 +124,7 @@ namespace DraughtsGameFunctionTests
             };
 
             //Act
-            List<NextMove> moves = FindMove.FindAvailableMoves(board, 2);
+            List<NextMove> moves = FindMove.FindAvailableMoves(board, 2, EngineBoards.HouseRules);
 
             //Assert
             AssertCaptures(moves, 3, 4, "(5,2) x(4,3)");
@@ -148,7 +148,7 @@ namespace DraughtsGameFunctionTests
             };
 
             //Act
-            List<NextMove> moves = FindMove.FindAvailableMoves(board, 2);
+            List<NextMove> moves = FindMove.FindAvailableMoves(board, 2, EngineBoards.HouseRules);
 
             //Assert
             AssertCaptures(moves, 2, 3, "(4,5) x(3,4)", "(6,7) x(3,4)(5,6)");
@@ -172,7 +172,7 @@ namespace DraughtsGameFunctionTests
             };
 
             //Act
-            List<NextMove> moves = FindMove.FindAvailableMoves(board, 1);
+            List<NextMove> moves = FindMove.FindAvailableMoves(board, 1, EngineBoards.HouseRules);
 
             //Assert
             AssertCaptures(moves, 7, 2, "(5,4) x(6,3)", "(3,2) x(4,3)(6,3)", "(5,0) x(4,1)(4,3)(6,3)");
@@ -197,7 +197,7 @@ namespace DraughtsGameFunctionTests
             };
 
             //Act
-            List<NextMove> moves = FindMove.FindAvailableMoves(board, player);
+            List<NextMove> moves = FindMove.FindAvailableMoves(board, player, EngineBoards.HouseRules);
 
             //Assert
             Assert.IsEmpty(moves);
