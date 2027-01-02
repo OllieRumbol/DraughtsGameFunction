@@ -7,14 +7,15 @@ using System.Numerics;
 namespace DraughtsGameFunctionService.Engine;
 
 /// <summary>
-/// The legal moves under the house rules (spec sections 2.1 and 6.1.3).
+/// The legal moves under the house rules (spec sections 2.1 and 6.1.3), with the rule options that a game turns on
+/// (spec sections 2.7 and 6.1.6).
 /// </summary>
 public static class MoveGenerator
 {
     /// <summary>
     /// Fills <paramref name="moves"/> with every legal move for the player. The list is cleared first.
     /// </summary>
-    public static void Generate(int[] board, int player, List<Move> moves)
+    public static void Generate(int[] board, int player, RuleOptions rules, List<Move> moves)
     {
         CheckArguments(board, player);
         moves.Clear();
@@ -30,12 +31,12 @@ public static class MoveGenerator
             AddSimpleMoves(board, square, piece, moves);
 
             var firstCaptureMove = moves.Count;
-            AddCaptureChains(board, start: square, current: square, piece, player, captured: 0, moves, firstCaptureMove);
+            AddCaptureChains(board, start: square, current: square, piece, player, rules, captured: 0, moves, firstCaptureMove);
         }
     }
 
     /// <summary>True when the player has at least one legal move. It stops at the first one it finds.</summary>
-    public static bool HasMove(int[] board, int player)
+    public static bool HasMove(int[] board, int player, RuleOptions rules)
     {
         CheckArguments(board, player);
 
@@ -56,7 +57,7 @@ public static class MoveGenerator
                 }
 
                 var landing = Board.TwoSteps[square, direction];
-                if (landing >= 0 && Board.IsEmpty(board[landing]) && CanCapture(piece, player, board[next]))
+                if (landing >= 0 && Board.IsEmpty(board[landing]) && CanCapture(piece, player, rules, board[next]))
                 {
                     return true;
                 }
@@ -111,10 +112,14 @@ public static class MoveGenerator
 
     /// <summary>
     /// Follows every capture chain from <paramref name="current"/>. Each landing square is a separate legal move,
-    /// because a chain may stop after any jump (spec section 6.1.3, item 4).
+    /// because a chain may stop after any jump (spec section 6.1.3, item 4). When a chain must be finished, only its
+    /// last landing square is a legal move (spec section 6.1.6, item 4).
+    /// Returns true when the piece can jump from <paramref name="current"/>.
     /// </summary>
-    private static void AddCaptureChains(int[] board, int start, int current, int piece, int player, ulong captured, List<Move> moves, int firstCaptureMove)
+    private static bool AddCaptureChains(int[] board, int start, int current, int piece, int player, RuleOptions rules, ulong captured, List<Move> moves, int firstCaptureMove)
     {
+        var canJump = false;
+
         foreach (var direction in DirectionsFor(piece))
         {
             var over = Board.OneStep[current, direction];
@@ -126,7 +131,7 @@ public static class MoveGenerator
 
             // A piece cannot be captured twice in the same chain (item 5).
             var overBit = 1UL << over;
-            if ((captured & overBit) != 0 || !CanCapture(piece, player, board[over]))
+            if ((captured & overBit) != 0 || !CanCapture(piece, player, rules, board[over]))
             {
                 continue;
             }
@@ -138,16 +143,27 @@ public static class MoveGenerator
                 continue;
             }
 
+            canJump = true;
+
             var capturedNow = captured | overBit;
-            AddOnce(new Move(start, landing, capturedNow), moves, firstCaptureMove);
+            var move = new Move(start, landing, capturedNow);
+            if (!rules.MustFinishChain)
+            {
+                AddOnce(move, moves, firstCaptureMove);
+            }
 
             // A man that reaches the far row becomes a king, and its move ends (item 7).
             var becomesKing = !Board.IsKing(piece) && Board.Row(landing) == Board.FarRow(player);
-            if (!becomesKing)
+            var canJumpAgain = !becomesKing
+                && AddCaptureChains(board, start, landing, piece, player, rules, capturedNow, moves, firstCaptureMove);
+
+            if (rules.MustFinishChain && !canJumpAgain)
             {
-                AddCaptureChains(board, start, landing, piece, player, capturedNow, moves, firstCaptureMove);
+                AddOnce(move, moves, firstCaptureMove);
             }
         }
+
+        return canJump;
     }
 
     // Two chains with the same start, end and captured pieces are one move (item 9). Only this piece's
@@ -165,8 +181,9 @@ public static class MoveGenerator
         moves.Add(move);
     }
 
-    // Men capture only men, and kings capture men and kings (spec section 2.1, item 4).
-    private static bool CanCapture(int piece, int player, int target)
+    // Kings capture men and kings. Men capture only men (spec section 2.1, item 4), unless the option lets them
+    // capture kings too (spec section 6.1.6, item 3).
+    private static bool CanCapture(int piece, int player, RuleOptions rules, int target)
     {
         var opponent = 3 - player;
         if (!Board.BelongsTo(target, opponent))
@@ -174,7 +191,7 @@ public static class MoveGenerator
             return false;
         }
 
-        return Board.IsKing(piece) || !Board.IsKing(target);
+        return Board.IsKing(piece) || !Board.IsKing(target) || rules.MenCanTakeKings;
     }
 
     // Men move and capture forward only. Kings use all four directions (spec section 2.1, item 3).

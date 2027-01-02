@@ -9,7 +9,7 @@ using static DraughtsGameFunctionTests.EngineBoards;
 namespace DraughtsGameFunctionTests;
 
 /// <summary>
-/// Plan section 7.2, tests 13, 14, 16, 18, 19, 20, 31 and 33: the alpha-beta search, its limits, its ties and quiescence.
+/// Plan section 7.2, tests 13, 14, 16, 18, 19, 20, 31, 33 and 40: the alpha-beta search, its limits, its ties and quiescence.
 /// </summary>
 [TestClass]
 public class GameTreeSearchTests
@@ -23,17 +23,26 @@ public class GameTreeSearchTests
     // The Hard evaluation also checks quiescence. Plain minimax is slow with it, so Hard uses the first 4 games only.
     // The positions come from games of random legal moves with a fixed seed, so every run uses the same positions.
     // A player with one legal move is left out, because the search returns that move without searching (test 18).
+    // Test 40: the same for each combination of the rule options, on positions from games played under those options.
     [TestMethod]
-    [DataRow(false, 12, 200, DisplayName = "Normal evaluation")]
-    [DataRow(true, 4, 70, DisplayName = "Hard evaluation, with quiescence")]
-    public void Search_FixedDepth_MatchesPlainMinimax(bool hard, int gameCount, int minimumCompared)
+    [DataRow(false, 12, 200, false, false, DisplayName = "Normal evaluation")]
+    [DataRow(true, 4, 70, false, false, DisplayName = "Hard evaluation, with quiescence")]
+    [DataRow(false, 12, 200, true, false, DisplayName = "Normal evaluation, men can take kings")]
+    [DataRow(true, 4, 70, true, false, DisplayName = "Hard evaluation, men can take kings")]
+    [DataRow(false, 12, 200, false, true, DisplayName = "Normal evaluation, must finish a chain")]
+    [DataRow(true, 4, 70, false, true, DisplayName = "Hard evaluation, must finish a chain")]
+    [DataRow(false, 12, 200, true, true, DisplayName = "Normal evaluation, both options")]
+    [DataRow(true, 4, 70, true, true, DisplayName = "Hard evaluation, both options")]
+    public void Search_FixedDepth_MatchesPlainMinimax(
+        bool hard, int gameCount, int minimumCompared, bool menCanTakeKings, bool mustFinishChain)
     {
         // Arrange
+        var rules = new RuleOptions(menCanTakeKings, mustFinishChain);
         IEvaluator evaluator = hard ? new PositionalEvaluator() : Evaluator;
-        var positions = PlayedPositions(seed: 20261110, gameCount, pliesBetweenPositions: 6).ToList();
+        var positions = PlayedPositions(seed: 20261110, gameCount, pliesBetweenPositions: 6, rules).ToList();
 
         // One search for every call: each call starts with an empty table, so earlier calls cannot change a result.
-        var search = new GameTreeSearch(evaluator, TimeProvider.System, tieBreaker: null);
+        var search = new GameTreeSearch(evaluator, rules, TimeProvider.System, tieBreaker: null);
         var mismatches = new List<string>();
         var compared = 0;
 
@@ -41,7 +50,7 @@ public class GameTreeSearchTests
         {
             foreach (var player in new[] { 1, 2 })
             {
-                if (Generate(board, player).Count < 2)
+                if (Generate(board, player, rules).Count < 2)
                 {
                     continue;
                 }
@@ -49,7 +58,7 @@ public class GameTreeSearchTests
                 for (var depth = 1; depth <= 4; depth++)
                 {
                     // Act
-                    var expected = PlainMinimax.BestMove(board, player, depth, evaluator);
+                    var expected = PlainMinimax.BestMove(board, player, depth, evaluator, rules);
                     var actual = search.Search(board, player, new SearchLimits(depth, null));
                     compared++;
 
@@ -70,15 +79,21 @@ public class GameTreeSearchTests
     // Test 13, with many positions reached twice: kings can step back and forth, so at depths 5 and 6 the same
     // position comes back by many orders of moves, and the table reuses many scores. A table that used a bound as an
     // exact score gives a different result here. The positions are from random games, once each side has a king.
+    // Test 40: the same for each combination of the rule options.
     [TestMethod]
-    public void Search_FixedDepthWithKings_MatchesPlainMinimax()
+    [DataRow(false, false, DisplayName = "House rules")]
+    [DataRow(true, false, DisplayName = "Men can take kings")]
+    [DataRow(false, true, DisplayName = "Must finish a chain")]
+    [DataRow(true, true, DisplayName = "Both options")]
+    public void Search_FixedDepthWithKings_MatchesPlainMinimax(bool menCanTakeKings, bool mustFinishChain)
     {
         // Arrange
-        var positions = PlayedPositions(seed: 13, gameCount: 30, pliesBetweenPositions: 8)
+        var rules = new RuleOptions(menCanTakeKings, mustFinishChain);
+        var positions = PlayedPositions(seed: 13, gameCount: 30, pliesBetweenPositions: 8, rules)
             .Where(board => board.Contains(Board.Player1King) && board.Contains(Board.Player2King))
             .Take(8)
             .ToList();
-        var search = NewSearch();
+        var search = new GameTreeSearch(Evaluator, rules, TimeProvider.System, tieBreaker: null);
         var mismatches = new List<string>();
         var compared = 0;
 
@@ -86,7 +101,7 @@ public class GameTreeSearchTests
         {
             foreach (var player in new[] { 1, 2 })
             {
-                if (Generate(board, player).Count < 2)
+                if (Generate(board, player, rules).Count < 2)
                 {
                     continue;
                 }
@@ -94,7 +109,7 @@ public class GameTreeSearchTests
                 for (var depth = 5; depth <= 6; depth++)
                 {
                     // Act
-                    var expected = PlainMinimax.BestMove(board, player, depth, Evaluator);
+                    var expected = PlainMinimax.BestMove(board, player, depth, Evaluator, rules);
                     var actual = search.Search(board, player, new SearchLimits(depth, null));
                     compared++;
 
@@ -110,6 +125,28 @@ public class GameTreeSearchTests
 
         Assert.IsEmpty(mismatches, string.Join(Environment.NewLine, mismatches.Take(5)));
         Assert.IsGreaterThan(20, compared, "Too few searches were compared to trust the result.");
+    }
+
+    // Spec section 6.1.6, item 6: the end-of-game check in the search follows the options. Player 1's king can step to
+    // (4,1), and then player 2's man can only take that king. So the step wins at once with "men can take kings" off,
+    // and it does not win with the option on. Player 1 is then 4 points ahead: a king and 3 men against a man.
+    [TestMethod]
+    [DataRow(false, Win - 1, DisplayName = "Option off: the step wins")]
+    [DataRow(true, 4, DisplayName = "Option on: the man can take the king")]
+    public void Search_OpponentCanOnlyTakeKing_FollowsTheOption(bool menCanTakeKings, int expectedScore)
+    {
+        // Arrange
+        var board = Create(
+            (3, 2, Board.Player2Man),
+            (5, 0, Board.Player1King), (2, 1, Board.Player1Man), (4, 3, Board.Player1Man), (5, 4, Board.Player1Man));
+        var rules = new RuleOptions(menCanTakeKings, MustFinishChain: false);
+        var search = new GameTreeSearch(Evaluator, rules, TimeProvider.System, tieBreaker: null);
+
+        // Act
+        var result = search.Search(board, player: 1, new SearchLimits(MaxDepth: 1, TimeLimit: null));
+
+        // Assert
+        Assert.AreEqual(expectedScore, result.Score);
     }
 
     // Test 19: a win in 1 is chosen over a win in 3. For player 2, the king's step to (4,1) wins in 3 and comes
@@ -134,9 +171,9 @@ public class GameTreeSearchTests
 
         // Assert
         // Turned round, a different move that also wins in 1 comes first, so the test checks the distance, not the move.
-        Assert.AreEqual(Win - 3, PlainMinimax.ScoreOfMove(board, player, winInThree, 3, Evaluator), "The step should win in 3.");
-        Assert.AreEqual(Win - 1, PlainMinimax.ScoreOfMove(board, player, winInOne, 3, Evaluator), "The capture should win in 1.");
-        Assert.AreEqual(Win - 1, PlainMinimax.ScoreOfMove(board, player, result.Move, 3, Evaluator), "The chosen move should win in 1.");
+        Assert.AreEqual(Win - 3, PlainMinimax.ScoreOfMove(board, player, winInThree, 3, Evaluator, HouseRules), "The step should win in 3.");
+        Assert.AreEqual(Win - 1, PlainMinimax.ScoreOfMove(board, player, winInOne, 3, Evaluator, HouseRules), "The capture should win in 1.");
+        Assert.AreEqual(Win - 1, PlainMinimax.ScoreOfMove(board, player, result.Move, 3, Evaluator, HouseRules), "The chosen move should win in 1.");
         Assert.AreEqual(Win - 1, result.Score);
     }
 
@@ -159,9 +196,9 @@ public class GameTreeSearchTests
         var result = NewSearch().Search(board, player, new SearchLimits(MaxDepth: 5, TimeLimit: null));
 
         // Assert
-        Assert.AreEqual(-Win + 2, PlainMinimax.ScoreOfMove(board, player, lossInTwo, 5, Evaluator), "The first move should lose in 2.");
-        Assert.AreEqual(-Win + 4, PlainMinimax.ScoreOfMove(board, player, lossInFour, 5, Evaluator), "The other move should lose in 4.");
-        Assert.AreEqual(-Win + 4, PlainMinimax.ScoreOfMove(board, player, result.Move, 5, Evaluator), "The chosen move should lose in 4.");
+        Assert.AreEqual(-Win + 2, PlainMinimax.ScoreOfMove(board, player, lossInTwo, 5, Evaluator, HouseRules), "The first move should lose in 2.");
+        Assert.AreEqual(-Win + 4, PlainMinimax.ScoreOfMove(board, player, lossInFour, 5, Evaluator, HouseRules), "The other move should lose in 4.");
+        Assert.AreEqual(-Win + 4, PlainMinimax.ScoreOfMove(board, player, result.Move, 5, Evaluator, HouseRules), "The chosen move should lose in 4.");
         Assert.AreEqual(-Win + 4, result.Score);
     }
 
@@ -180,7 +217,7 @@ public class GameTreeSearchTests
         var result = NewSearch().Search(board, player: 2, new SearchLimits(MaxDepth: 3, TimeLimit: null));
 
         // Assert
-        Assert.HasCount(2, Generate(board, player: 2));
+        Assert.HasCount(2, Generate(board, player: 2, HouseRules));
         Assert.AreEqual(-Win + 2, result.Score);
     }
 
@@ -216,7 +253,7 @@ public class GameTreeSearchTests
         var result = NewSearch().Search(board, player: 2, new SearchLimits(MaxDepth: depth, TimeLimit: null));
 
         // Assert
-        Assert.AreNotEqual(Describe(Move((1, 4), (0, 3))), Describe(Generate(board, player: 2)[0]), "The move should not come first.");
+        Assert.AreNotEqual(Describe(Move((1, 4), (0, 3))), Describe(Generate(board, player: 2, HouseRules)[0]), "The move should not come first.");
         Assert.AreEqual(Describe(Move((1, 4), (0, 3))), Describe(result.Move));
         Assert.AreEqual(Win - 1, result.Score);
     }
@@ -240,7 +277,7 @@ public class GameTreeSearchTests
 
         // Assert
         Assert.AreEqual(1, Evaluator.Evaluate(board, player: 2), "Player 2 should be one point ahead.");
-        Assert.HasCount(2, Generate(board, player: 2));
+        Assert.HasCount(2, Generate(board, player: 2, HouseRules));
         Assert.AreEqual(Describe(Move((4, 1), (5, 2))), Describe(result.Move));
         Assert.AreEqual(1, result.CompletedDepth);
         Assert.AreEqual(Win - 1, result.Score);
@@ -295,7 +332,7 @@ public class GameTreeSearchTests
         // Arrange
         const int depth = 3;
         var (board, player, tiedMoves, topScore) = FirstPositionWithSomeMovesTied(depth);
-        var search = new GameTreeSearch(Evaluator, TimeProvider.System, new Random(14));
+        var search = new GameTreeSearch(Evaluator, HouseRules, TimeProvider.System, new Random(14));
         var returned = new HashSet<Move>();
 
         // Act
@@ -325,8 +362,8 @@ public class GameTreeSearchTests
         const int maxDepth = 20;
         var step = TimeSpan.FromMilliseconds(1);
         IEvaluator evaluator = hard ? new PositionalEvaluator() : Evaluator;
-        var positions = PlayedPositions(seed: 16, gameCount: 4, pliesBetweenPositions: 10).Append(OnlyKings()).ToList();
-        var fixedDepthSearch = new GameTreeSearch(evaluator, TimeProvider.System, tieBreaker: null);
+        var positions = PlayedPositions(seed: 16, gameCount: 4, pliesBetweenPositions: 10, HouseRules).Append(OnlyKings()).ToList();
+        var fixedDepthSearch = new GameTreeSearch(evaluator, HouseRules, TimeProvider.System, tieBreaker: null);
         var mismatches = new List<string>();
         var compared = 0;
 
@@ -334,7 +371,7 @@ public class GameTreeSearchTests
         {
             foreach (var player in new[] { 1, 2 })
             {
-                if (Generate(board, player).Count < 2)
+                if (Generate(board, player, HouseRules).Count < 2)
                 {
                     continue;
                 }
@@ -343,14 +380,14 @@ public class GameTreeSearchTests
                 {
                     var timeLimit = TimeSpan.FromMilliseconds(milliseconds);
                     var clock = new FakeTimeProvider { AutoAdvanceAmount = step };
-                    var search = new GameTreeSearch(evaluator, clock, tieBreaker: null);
+                    var search = new GameTreeSearch(evaluator, HouseRules, clock, tieBreaker: null);
                     var start = clock.GetUtcNow();
 
                     // Act
                     var result = search.Search(board, player, new SearchLimits(maxDepth, timeLimit));
                     var elapsed = clock.GetUtcNow() - start;
                     var lastFinishedDepth = result.CompletedDepth == 0
-                        ? new SearchResult(Generate(board, player)[0], 0, 0)
+                        ? new SearchResult(Generate(board, player, HouseRules)[0], 0, 0)
                         : fixedDepthSearch.Search(board, player, new SearchLimits(result.CompletedDepth, null));
                     compared++;
 
@@ -380,13 +417,13 @@ public class GameTreeSearchTests
         var board = Board.FromRows(StartingRows());
         var timeLimit = TimeSpan.FromMilliseconds(500);
         var clock = new FakeTimeProvider { AutoAdvanceAmount = timeLimit };
-        var search = new GameTreeSearch(Evaluator, clock, tieBreaker: null);
+        var search = new GameTreeSearch(Evaluator, HouseRules, clock, tieBreaker: null);
 
         // Act
         var result = search.Search(board, player: 2, new SearchLimits(MaxDepth: null, timeLimit));
 
         // Assert
-        Assert.AreEqual(Describe(Generate(board, player: 2)[0]), Describe(result.Move));
+        Assert.AreEqual(Describe(Generate(board, player: 2, HouseRules)[0]), Describe(result.Move));
         Assert.AreEqual(0, result.CompletedDepth);
         Assert.AreEqual(0, result.Score);
     }
@@ -400,7 +437,7 @@ public class GameTreeSearchTests
         // Arrange
         var board = Create((5, 0, Board.Player2Man), (2, 7, Board.Player1Man));
         var evaluator = new CountingEvaluator();
-        var search = new GameTreeSearch(evaluator, TimeProvider.System, new Random(18));
+        var search = new GameTreeSearch(evaluator, HouseRules, TimeProvider.System, new Random(18));
 
         // Act
         var result = search.Search(board, player: 2, new SearchLimits(MaxDepth: 6, TimeSpan.FromSeconds(1)));
@@ -422,11 +459,11 @@ public class GameTreeSearchTests
         var board = Create(
             (2, 1, Board.Player1Man), (2, 3, Board.Player1Man),
             (0, 1, Board.Player2King), (1, 4, Board.Player2King));
-        var search = new GameTreeSearch(Evaluator, new FakeTimeProvider(), tieBreaker: null);
+        var search = new GameTreeSearch(Evaluator, HouseRules, new FakeTimeProvider(), tieBreaker: null);
 
         // Act
         var result = search.Search(board, player: 1, new SearchLimits(MaxDepth: 10, TimeSpan.FromSeconds(1)));
-        var deeper = PlainMinimax.BestMove(board, player: 1, depth: 6, Evaluator);
+        var deeper = PlainMinimax.BestMove(board, player: 1, depth: 6, Evaluator, HouseRules);
 
         // Assert
         Assert.AreEqual(4, result.CompletedDepth);
@@ -445,7 +482,7 @@ public class GameTreeSearchTests
         var board = Create(
             (5, 2, Board.Player2King), (5, 0, Board.Player2Man), (7, 2, Board.Player2King),
             (6, 1, Board.Player1Man));
-        var search = new GameTreeSearch(Evaluator, new FakeTimeProvider(), new Random(33));
+        var search = new GameTreeSearch(Evaluator, HouseRules, new FakeTimeProvider(), new Random(33));
 
         // Act
         var result = search.Search(board, player: 2, new SearchLimits(MaxDepth: 8, TimeSpan.FromSeconds(1)));
@@ -486,7 +523,7 @@ public class GameTreeSearchTests
             (0, 1, Board.Player2Man), (2, 3, Board.Player2Man),
             (3, 4, Board.Player1Man), (5, 6, Board.Player1Man), (6, 7, Board.Player1Man));
         var limits = new SearchLimits(MaxDepth: 1, TimeLimit: null);
-        var quiescentSearch = new GameTreeSearch(new QuiescentMaterialEvaluator(), TimeProvider.System, tieBreaker: null);
+        var quiescentSearch = new GameTreeSearch(new QuiescentMaterialEvaluator(), HouseRules, TimeProvider.System, tieBreaker: null);
 
         // Act
         var withoutQuiescence = NewSearch().Search(board, player: 2, limits);
@@ -512,13 +549,13 @@ public class GameTreeSearchTests
             (4, 5, Board.Player1Man), (4, 7, Board.Player1Man), (5, 4, Board.Player1Man));
         var afterQuietMove = (int[])board.Clone();
         MoveGenerator.Apply(afterQuietMove, Move((0, 1), (1, 0)));
-        var search = new GameTreeSearch(new QuiescentMaterialEvaluator(), TimeProvider.System, tieBreaker: null);
+        var search = new GameTreeSearch(new QuiescentMaterialEvaluator(), HouseRules, TimeProvider.System, tieBreaker: null);
 
         // Act
         var result = search.Search(board, player: 2, new SearchLimits(MaxDepth: 1, TimeLimit: null));
 
         // Assert
-        var capturesAfterQuietMove = Generate(afterQuietMove, player: 1).Where(move => move.Captured != 0).ToList();
+        var capturesAfterQuietMove = Generate(afterQuietMove, player: 1, HouseRules).Where(move => move.Captured != 0).ToList();
         Assert.HasCount(1, capturesAfterQuietMove, "Player 1 should have one capture after the quiet move.");
         Assert.AreEqual(Describe(Move((4, 7), (2, 5), (3, 6))), Describe(capturesAfterQuietMove[0]));
         Assert.AreEqual(2, result.Score);
@@ -551,7 +588,7 @@ public class GameTreeSearchTests
         Assert.ThrowsExactly<ArgumentException>(() => NewSearch().Search(board, 2, new SearchLimits(1, null)));
     }
 
-    private static GameTreeSearch NewSearch() => new(Evaluator, TimeProvider.System, tieBreaker: null);
+    private static GameTreeSearch NewSearch() => new(Evaluator, HouseRules, TimeProvider.System, tieBreaker: null);
 
     // Three kings each, with no captures available, for spec section 6.5, item 3.
     private static int[] OnlyKings() => Create(
@@ -562,17 +599,17 @@ public class GameTreeSearchTests
     // score of plain minimax at this depth.
     private static (int[] Board, int Player, List<Move> TiedMoves, int TopScore) FirstPositionWithSomeMovesTied(int depth)
     {
-        foreach (var board in PlayedPositions(seed: 14, gameCount: 12, pliesBetweenPositions: 4))
+        foreach (var board in PlayedPositions(seed: 14, gameCount: 12, pliesBetweenPositions: 4, HouseRules))
         {
             foreach (var player in new[] { 2, 1 })
             {
-                var moves = Generate(board, player);
+                var moves = Generate(board, player, HouseRules);
                 if (moves.Count == 0)
                 {
                     continue;
                 }
 
-                var scores = moves.Select(move => PlainMinimax.ScoreOfMove(board, player, move, depth, Evaluator)).ToList();
+                var scores = moves.Select(move => PlainMinimax.ScoreOfMove(board, player, move, depth, Evaluator, HouseRules)).ToList();
                 var topScore = scores.Max();
                 var tiedMoves = moves.Where((move, index) => scores[index] == topScore).ToList();
 

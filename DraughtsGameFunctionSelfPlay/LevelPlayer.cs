@@ -13,7 +13,7 @@ public static class LevelPlayer
 {
     public static ChooseMove For(ComputerPlayer computerPlayer, Difficulty difficulty) => (board, player) =>
     {
-        var computerMove = computerPlayer.GetNextMove(ToRows(board), player, difficulty)
+        var computerMove = computerPlayer.GetNextMove(ToRows(board), player, difficulty, SelfPlayGame.Rules)
             ?? throw new InvalidOperationException($"{difficulty} found no move for player {player}, who has one.");
 
         return ToMove(computerMove.Move);

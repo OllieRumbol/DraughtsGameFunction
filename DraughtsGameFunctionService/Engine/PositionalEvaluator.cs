@@ -9,7 +9,7 @@ namespace DraughtsGameFunctionService.Engine;
 /// strength targets with these first values, so they are final (plan section 7.4). Each piece scores:
 /// <list type="bullet">
 /// <item>100 for a man and 200 for a king. A king is worth more than in standard draughts, because men cannot capture
-/// kings (spec section 2.1, item 4).</item>
+/// kings under the house rules (spec section 2.1, item 4).</item>
 /// <item>For a man, 3 for each row it has moved up from its own back row, or 6 while it stays on the back row and
 /// guards it against the opponent's men becoming kings.</item>
 /// <item>2 on one of the four centre squares: rows 3 and 4, columns 2 to 5.</item>

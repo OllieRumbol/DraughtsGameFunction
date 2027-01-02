@@ -11,11 +11,11 @@ namespace DraughtsGameFunctionService.Engine;
 /// A negamax alpha-beta search that deepens one move at a time (plan section 3.7). A move is one ply, and a capture
 /// chain is one move. It stops at the maximum depth, when the time limit passes, when it finds a forced win, or when
 /// every move loses. It remembers scored positions in a transposition table, and follows captures past the depth
-/// limit when the evaluator asks for it.
+/// limit when the evaluator asks for it. Every position uses the same rule options, so the table never mixes rules.
 /// Create one search for each request: it keeps working buffers and its table between calls, so it is not
 /// thread-safe. Each call starts with an empty table.
 /// </summary>
-public sealed class GameTreeSearch(IEvaluator evaluator, TimeProvider timeProvider, Random? tieBreaker)
+public sealed class GameTreeSearch(IEvaluator evaluator, RuleOptions rules, TimeProvider timeProvider, Random? tieBreaker)
 {
     /// <summary>
     /// The score of a win at the root. A win <c>ply</c> moves ahead scores <c>WinScore - ply</c>, so a faster win
@@ -37,6 +37,7 @@ public sealed class GameTreeSearch(IEvaluator evaluator, TimeProvider timeProvid
     private const int PositionsBetweenClockChecks = 1_024;
 
     private readonly IEvaluator _evaluator = evaluator;
+    private readonly RuleOptions _rules = rules;
     private readonly TimeProvider _timeProvider = timeProvider;
 
     // Null in the fixed-depth test mode: of several moves with the top score, the first in generator order is kept
@@ -80,7 +81,7 @@ public sealed class GameTreeSearch(IEvaluator evaluator, TimeProvider timeProvid
         Array.Copy(board, _boards[0], Board.SquareCount);
 
         var rootMoves = _moveLists[0];
-        MoveGenerator.Generate(_boards[0], player, rootMoves);
+        MoveGenerator.Generate(_boards[0], player, _rules, rootMoves);
         if (rootMoves.Count == 0)
         {
             throw new ArgumentException($"Player {player} has no legal move.", nameof(board));
@@ -200,7 +201,7 @@ public sealed class GameTreeSearch(IEvaluator evaluator, TimeProvider timeProvid
 
         // The end of the game is checked first (spec section 2.1, item 6): the player to move with no legal move
         // loses, whether or not the other player could move. There are no ties. The parent sees this as a win.
-        if (!MoveGenerator.HasMove(board, player))
+        if (!MoveGenerator.HasMove(board, player, _rules))
         {
             return -WinScore + ply;
         }
@@ -228,7 +229,7 @@ public sealed class GameTreeSearch(IEvaluator evaluator, TimeProvider timeProvid
         }
 
         var moves = _moveLists[ply];
-        MoveGenerator.Generate(board, player, moves);
+        MoveGenerator.Generate(board, player, _rules, moves);
 
         var originalAlpha = alpha;
         var bestScore = -Infinity;
@@ -267,8 +268,9 @@ public sealed class GameTreeSearch(IEvaluator evaluator, TimeProvider timeProvid
     /// <summary>
     /// Plan section 3.7: at depth 0, keeps searching captures, so a position in the middle of an exchange is scored as
     /// the exchange ends. The player may stop capturing at any point and keep the evaluation ("stand pat"), because
-    /// captures are optional (spec section 2.1, item 1). The caller has already counted this position and checked the
-    /// end of the game. Quiescence scores are not stored in the table.
+    /// captures are optional (spec section 2.1, item 1). This is also true when a chain must be finished: a whole chain
+    /// is one move, and the player may choose not to start it. The caller has already counted this position and checked
+    /// the end of the game. Quiescence scores are not stored in the table.
     /// </summary>
     private int Quiescence(int[] board, int player, int ply, int alpha, int beta)
     {
@@ -283,7 +285,7 @@ public sealed class GameTreeSearch(IEvaluator evaluator, TimeProvider timeProvid
         alpha = Math.Max(alpha, bestScore);
 
         var moves = _moveLists[ply];
-        MoveGenerator.Generate(board, player, moves);
+        MoveGenerator.Generate(board, player, _rules, moves);
 
         foreach (var index in SearchOrder(moves, NoMove, ply, capturesOnly: true))
         {

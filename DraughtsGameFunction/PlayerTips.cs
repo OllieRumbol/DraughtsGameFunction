@@ -1,6 +1,7 @@
 using DraughtsGameFunction.Json;
 using DraughtsGameFunctionModels.Controller;
 using DraughtsGameFunctionModels.Service;
+using DraughtsGameFunctionService.Engine;
 using DraughtsGameFunctionService.Interface;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Azure.Functions.Worker;
@@ -35,7 +36,10 @@ public sealed class PlayerTips(IPlayerTipsService playerTipsService)
             return BadRequest(RequestReader.InvalidTipForMessage);
         }
 
-        List<Piece> potentialMoves = playerTipsService.GetPotentialMoves(getPlayerTips);
+        // The request cannot choose the rule options yet, so both are off (spec section 6.1.6, item 2).
+        var rules = new RuleOptions(MenCanTakeKings: false, MustFinishChain: false);
+
+        List<Piece> potentialMoves = playerTipsService.GetPotentialMoves(getPlayerTips, rules);
         var response = new PlayersTipsResponse { Successful = true, PotentialMoves = potentialMoves };
 
         return Results.Json(response, ApiJsonOptions.Default);

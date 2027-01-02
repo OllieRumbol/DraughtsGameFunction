@@ -93,7 +93,7 @@ public class ComputerPlayerTests
         }
 
         // Assert
-        Assert.HasCount(4, FindMove.FindAvailableMoves(board, 2), "Player 2 should have two quiet moves and two captures.");
+        Assert.HasCount(4, FindMove.FindAvailableMoves(board, 2, HouseRules), "Player 2 should have two quiet moves and two captures.");
         CollectionAssert.AreEquivalent(new[] { "(2,1)->(4,3) x(3,2)", "(2,5)->(4,7) x(3,6)" }, returned.ToList());
     }
 
@@ -103,7 +103,7 @@ public class ComputerPlayerTests
     {
         // Arrange
         var board = StartingRows();
-        var legalMoves = FindMove.FindAvailableMoves(board, 2).Select(Text).ToList();
+        var legalMoves = FindMove.FindAvailableMoves(board, 2, HouseRules).Select(Text).ToList();
         var player = NewPlayer(new SearchOptions(), TimeProvider.System, new Random(23));
         var returned = new HashSet<string>();
 
@@ -145,7 +145,7 @@ public class ComputerPlayerTests
         // Arrange
         var settings = new SearchOptions { NormalMaxDepth = GameTreeSearch.MaxPly, NormalTimeLimitMs = 50 };
         var board = StartingRows();
-        var expected = new GameTreeSearch(new MaterialEvaluator(), AdvancingClock(), new Random(16))
+        var expected = new GameTreeSearch(new MaterialEvaluator(), HouseRules, AdvancingClock(), new Random(16))
             .Search(Board.FromRows(board), 2, new SearchLimits(GameTreeSearch.MaxPly, TimeSpan.FromMilliseconds(50)));
         var player = NewPlayer(settings, AdvancingClock(), new Random(16));
 
@@ -189,10 +189,35 @@ public class ComputerPlayerTests
         var player = NewPlayer(new SearchOptions(), TimeProvider.System, new Random(3));
 
         // Act
-        var move = player.GetNextMove(board, player: 2, difficulty);
+        var move = player.GetNextMove(board, player: 2, difficulty, HouseRules);
 
         // Assert
         Assert.IsNull(move);
+    }
+
+    // Spec section 6.1.6, item 6: every level follows the options. The board is example 31's, where player 2's man can
+    // only take a king, so the option decides whether player 2 has a move at all.
+    [TestMethod]
+    [DataRow(Difficulty.Easy)]
+    [DataRow(Difficulty.Normal)]
+    [DataRow(Difficulty.Hard)]
+    public void GetNextMove_ManCanOnlyTakeKing_FollowsTheOption(Difficulty difficulty)
+    {
+        // Arrange
+        var board = Rows(Create(
+            (3, 2, Board.Player2Man),
+            (4, 1, Board.Player1King), (4, 3, Board.Player1Man), (5, 4, Board.Player1Man)));
+        var menCanTakeKings = new RuleOptions(MenCanTakeKings: true, MustFinishChain: false);
+        var player = NewPlayer(new SearchOptions(), TimeProvider.System, new Random(31));
+
+        // Act
+        var withOptionOff = player.GetNextMove(board, player: 2, difficulty, HouseRules);
+        var withOptionOn = player.GetNextMove(board, player: 2, difficulty, menCanTakeKings);
+
+        // Assert
+        Assert.IsNull(withOptionOff);
+        Assert.IsNotNull(withOptionOn);
+        Assert.AreEqual("(3,2)->(5,0) x(4,1)", Text(withOptionOn.Move));
     }
 
     // Spec section 6.1.5, item 7: one legal move is returned at once, with no search.
@@ -221,7 +246,7 @@ public class ComputerPlayerTests
 
         // Act and assert
         Assert.ThrowsExactly<ArgumentOutOfRangeException>(
-            () => player.GetNextMove(StartingRows(), playerNumber, Difficulty.Easy));
+            () => player.GetNextMove(StartingRows(), playerNumber, Difficulty.Easy, HouseRules));
     }
 
     [TestMethod]
@@ -231,7 +256,7 @@ public class ComputerPlayerTests
         var player = NewPlayer(new SearchOptions(), TimeProvider.System, new Random(1));
 
         // Act and assert
-        Assert.ThrowsExactly<ArgumentException>(() => player.GetNextMove(new long[7, 8], 2, Difficulty.Easy));
+        Assert.ThrowsExactly<ArgumentException>(() => player.GetNextMove(new long[7, 8], 2, Difficulty.Easy, HouseRules));
     }
 
     // The difficulty is checked first, so the board cannot hide a bad difficulty behind "no legal move".
@@ -245,7 +270,7 @@ public class ComputerPlayerTests
         var player = NewPlayer(new SearchOptions(), TimeProvider.System, new Random(1));
 
         // Act and assert
-        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => player.GetNextMove(board, 2, (Difficulty)7));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => player.GetNextMove(board, 2, (Difficulty)7, HouseRules));
     }
 
     private static ComputerPlayer NewPlayer(SearchOptions settings, TimeProvider clock, Random random) =>
@@ -254,7 +279,7 @@ public class ComputerPlayerTests
     // Player 2's move. Every board these tests pass has a legal move for player 2, so null is a failure.
     private static ComputerMove MoveFor(ComputerPlayer player, long[,] board, Difficulty difficulty)
     {
-        var move = player.GetNextMove(board, player: 2, difficulty);
+        var move = player.GetNextMove(board, player: 2, difficulty, HouseRules);
         Assert.IsNotNull(move, "Player 2 should have a legal move.");
 
         return move;
@@ -267,15 +292,15 @@ public class ComputerPlayerTests
     private static (int[] Board, SearchResult Material, SearchResult Positional) PositionWhereEvaluationsDiffer(
         SearchLimits limits, Func<TimeProvider> newClock)
     {
-        foreach (var board in PlayedPositions(seed: 16, gameCount: 4, pliesBetweenPositions: 4))
+        foreach (var board in PlayedPositions(seed: 16, gameCount: 4, pliesBetweenPositions: 4, HouseRules))
         {
-            if (Generate(board, player: 2).Count < 2)
+            if (Generate(board, player: 2, HouseRules).Count < 2)
             {
                 continue;
             }
 
-            var material = new GameTreeSearch(new MaterialEvaluator(), newClock(), new Random(16)).Search(board, 2, limits);
-            var positional = new GameTreeSearch(new PositionalEvaluator(), newClock(), new Random(16)).Search(board, 2, limits);
+            var material = new GameTreeSearch(new MaterialEvaluator(), HouseRules, newClock(), new Random(16)).Search(board, 2, limits);
+            var positional = new GameTreeSearch(new PositionalEvaluator(), HouseRules, newClock(), new Random(16)).Search(board, 2, limits);
 
             if (material.Move != positional.Move)
             {

@@ -105,7 +105,7 @@ public class PositionalEvaluatorTests
     public void Evaluate_AnyPosition_OpponentsScoreIsTheNegative()
     {
         // Arrange
-        var positions = PlayedPositions(seed: 32, gameCount: 6, pliesBetweenPositions: 5).ToList();
+        var positions = PlayedPositions(seed: 32, gameCount: 6, pliesBetweenPositions: 5, HouseRules).ToList();
         var mismatches = new List<string>();
 
         foreach (var board in positions)
