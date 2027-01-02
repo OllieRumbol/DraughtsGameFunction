@@ -42,6 +42,10 @@ Goal: the live API accepts both rule options, every level is strong enough under
     - The existing tests pass both options as off, and no expected result in them has changed.
   - Verify: the standard test command; then `git diff master -- DraughtsGameFunctionTests`, which shows no changed expected result
   - Notes:
+    - Differences from the spec and plan: none.
+    - For T25: each endpoint has one `new RuleOptions(...)` line with both options off. Replace it with the values from the request.
+    - For T26: the self-play tool reads `SelfPlayGame.Rules`, which has both options off. Both `SelfPlayGame` and `LevelPlayer` use it, so they cannot play by different rules.
+    - Outside the `Done when` list: a comment in `PositionalEvaluator` now says that men cannot capture kings "under the house rules". Its values did not change.
 
 - [ ] **T25 — Accept the rule options on both endpoints**
   - Refs: spec 5.4, spec 6.1.1 item 9, spec 6.1.2 rule 8, spec 6.1.6 items 1, 2, 6–8, spec 6.2 examples 24 and 31–33, spec 6.5 items 10 and 11, plan 3.3, plan 3.5, plan 4, tests 36–39
